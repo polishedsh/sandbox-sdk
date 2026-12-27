@@ -74,7 +74,12 @@ function fake(routes: Record<string, Route>, options: TuistOptions = {}) {
 
       if (!route) return json({ code: "not_found", message: "no route" }, 404);
 
-      return route(call, url);
+      // Like the real `fetch`, an aborted request rejects even when the server never answers.
+      const aborted = new Promise<never>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
+
+      return Promise.race([route(call, url), aborted]);
     },
   });
 
@@ -132,6 +137,25 @@ describe("create", () => {
 
     expect(encoded).toContainEqual(expect.stringContaining(`"key":"k"`));
     expect(encoded).toContainEqual(`[ -n "\${FOO+x}" ] || export FOO='it'\\''s'`);
+  });
+
+  test("records the secret names before the marker that lets other clients find the sandbox", async () => {
+    const { provider, calls } = fake(setupRoutes());
+
+    await createSandbox(provider, { key: "k", secrets: { API_KEY: "s3cret-value" } });
+
+    const execs = calls.filter((call) => call.path === "/sbx-1/exec");
+    const setup = text(execs[0]?.body, "command");
+
+    const encoded = [...setup.matchAll(/printf %s '([A-Za-z0-9+/=]+)'/g)].map((m) =>
+      Buffer.from(m[1]!, "base64").toString(),
+    );
+
+    expect(encoded.indexOf('["API_KEY"]')).toBeGreaterThanOrEqual(0);
+    expect(encoded.indexOf('["API_KEY"]')).toBeLessThan(
+      encoded.findIndex((file) => file.includes(`"key":"k"`)),
+    );
+    expect(execs).toHaveLength(1);
   });
 
   test("refuses what Tuist cannot honour before any request", async () => {
@@ -381,6 +405,32 @@ describe("review fixes", () => {
     }
   });
 
+  test("a second client that finds the sandbox by key redacts its secrets", async () => {
+    const { tuistFake } = await import("./tuist-fake.js");
+    const server = await tuistFake();
+    // The fake shares the host's /tmp, so a unique name keeps an earlier run's record from passing this.
+    const secret = `TOKEN_${Date.now()}`;
+
+    try {
+      const box = await createSandbox(tuist(server.options), {
+        key: "shared",
+        secrets: { [secret]: "s3cret-value-4120" },
+      });
+
+      const other = await createSandbox(tuist(server.options), { key: "shared" });
+
+      expect(other.id).toBe(box.id);
+      const { stdout } = await other.run(`echo "value: $${secret}"`);
+
+      expect(stdout).toContain("value: ");
+      expect(stdout).not.toContain("s3cret-value-4120");
+      expect(stdout.trim()).not.toBe("value:");
+      await box.destroy();
+    } finally {
+      await server.close();
+    }
+  });
+
   test("a failed large write keeps the old file; an unreadable file fails the read", async () => {
     const { tuistFake } = await import("./tuist-fake.js");
     const server = await tuistFake();
@@ -422,6 +472,45 @@ describe("review fixes", () => {
       await server.close();
     }
   });
+
+  test.each(["timeout", "abort"])(
+    "%s during the stdin transfer cancels the command",
+    async (by) => {
+      const { provider, calls } = fake({
+        ...setupRoutes(),
+        "POST /sbx-1/commands": (call) =>
+          json({ id: text(call.body, "id"), status: "running", stdin: true }, 202),
+        // The first chunk is never answered.
+        "POST /sbx-1/commands/[^/]+/stdin": () => new Promise<Response>(() => {}),
+        "GET /sbx-1/commands/[^/]+/logs": () =>
+          new Response(new ReadableStream({ start() {} }), {
+            headers: { "content-type": "application/x-ndjson" },
+          }),
+        "POST /sbx-1/commands/[^/]+/cancel": () =>
+          json({ id: "c", status: "cancelled", stdin: true, exit_code: null }),
+      });
+
+      const box = await createSandbox(provider);
+      const controller = new AbortController();
+      const started = Date.now();
+
+      const run = box.run("cat", {
+        stdin: "x".repeat(4 * 1024 * 1024),
+        ...(by === "timeout" ? { timeoutMs: 200 } : { signal: controller.signal }),
+      });
+
+      if (by === "abort") {
+        setTimeout(() => controller.abort(), 200);
+      }
+
+      expect(await run).toMatchObject({ ok: false, exitCode: null });
+
+      // Well before the stdin request's own five-second deadline.
+      expect(Date.now() - started).toBeLessThan(3_000);
+      expect(calls.filter((call) => call.path.endsWith("/stdin"))).toHaveLength(1);
+      expect(calls.some((call) => call.path.endsWith("/cancel"))).toBe(true);
+    },
+  );
 
   test("a failed stdin write cancels the command it started", async () => {
     const { provider, calls } = fake({

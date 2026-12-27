@@ -125,6 +125,9 @@ const sdkDir = '"$HOME/.sandbox-sdk"';
 const metadataFile = `${sdkDir}/metadata.json`;
 const envFile = `${sdkDir}/env`;
 
+/** Where the core reads the names of the secrets to redact. */
+const secretNamesFile = "/tmp/.sandbox-sdk/secret-names.json";
+
 /** Sources the sandbox's environment, so every command sees what `createSandbox({ env })` set. */
 const prelude = `if [ -r ${envFile} ]; then . ${envFile}; fi\n`;
 
@@ -432,6 +435,9 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
       platform === "darwin" ? darwinWorkspace : "mkdir -p /workspace",
       "[ -d /workspace ] && [ -w /workspace/ ]",
       "command -v python3 tar base64 curl > /dev/null",
+      // Before the marker: a client that finds the sandbox can always recover which values to redact.
+      "mkdir -p /tmp/.sandbox-sdk",
+      writeFileScript(secretNamesFile, JSON.stringify(input.secretNames ?? [])),
       // Last: a sandbox without its marker is never found by key.
       writeFileScript(metadataFile, metadata),
     ].join("\n");
@@ -578,7 +584,12 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
 
   async function startCommand(
     id: string,
-    input: Omit<ExecInput, "timeoutMs"> & { timeoutMs: number; pid?: (pid: number) => void },
+    input: Omit<ExecInput, "timeoutMs"> & {
+      timeoutMs: number;
+      pid?: (pid: number) => void;
+      /** Called once Tuist has started the command. Its signal ends the stdin transfer early. */
+      onStart?: () => AbortSignal;
+    },
   ): Promise<Started> {
     const commandId = randomUUID();
     const stdin = input.stdin;
@@ -624,6 +635,8 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
         signal: input.signal,
       });
 
+      const stop = input.onStart?.();
+
       if (stdin !== undefined) {
         const bytes = new TextEncoder().encode(stdin);
         let offset = 0;
@@ -632,15 +645,22 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
           const chunk = bytes.subarray(offset, offset + stdinChunk);
           const last = offset + chunk.length >= bytes.length;
 
-          // `offset` makes a replayed write append once.
-          await http.json({
-            method: "POST",
-            ...commandPath("/stdin"),
-            body: { data: base64(chunk), close: last, offset },
-            idempotencyKey: `${commandId}:${offset}`,
-          });
+          try {
+            // `offset` makes a replayed write append once.
+            await http.json({
+              method: "POST",
+              ...commandPath("/stdin"),
+              body: { data: base64(chunk), close: last, offset },
+              idempotencyKey: `${commandId}:${offset}`,
+              signal: stop,
+            });
+          } catch (error) {
+            // The caller stopped the command: it gets the handle back and cancels through it.
+            if (!stop?.aborted) throw error;
+          }
+
           offset += chunk.length;
-        } while (offset < bytes.length);
+        } while (offset < bytes.length && !stop?.aborted);
       }
     } catch (error) {
       await abandon();
@@ -788,25 +808,30 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     // Tuist's own deadline is a backstop a minute after ours, so the adapter's cancel decides the result.
     // The start is not abortable: Tuist may launch the command before it answers, and only a started
     // command's id can cancel it. An abort that lands meanwhile cancels it right after.
-    const started = await startCommand(id, {
-      ...input,
-      signal: undefined,
-      timeoutMs: input.timeoutMs + 60_000,
-    });
-
     let killed = false;
-    let stop: () => void = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopping = new AbortController();
+    const stop = () => stopping.abort();
 
     const stopped = new Promise<"stop">((resolve) => {
-      stop = () => resolve("stop");
+      stopping.signal.addEventListener("abort", () => resolve("stop"), { once: true });
     });
 
-    const timer = setTimeout(stop, input.timeoutMs);
-    input.signal?.addEventListener("abort", stop, { once: true });
-
-    if (input.signal?.aborted) stop();
-
     try {
+      const started = await startCommand(id, {
+        ...input,
+        signal: undefined,
+        timeoutMs: input.timeoutMs + 60_000,
+        onStart() {
+          timer = setTimeout(stop, input.timeoutMs);
+          input.signal?.addEventListener("abort", stop, { once: true });
+
+          if (input.signal?.aborted) stop();
+
+          return stopping.signal;
+        },
+      });
+
       let first: TuistCommand | "stop";
 
       try {
@@ -993,6 +1018,8 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     keyMode: "best-effort",
     readsMetadataOnlyWhenRunning: true,
     capabilities: new Set<TuistCapability>(["pause", "size"]),
+    // Setup writes the secret-names record before the marker, so the core leaves it alone.
+    recordsSecretNames: true,
     api,
     create,
     async find(key) {
