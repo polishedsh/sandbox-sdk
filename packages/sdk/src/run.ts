@@ -74,31 +74,31 @@ done
 [ "$(id -u)" = 0 ] && exit 11
 sudo -n sh -c 'for f; do grep -s -q -a -F -e "$0" -- "$f"; c=$?; [ "$c" = 0 ] && exit 10; [ "$c" = 2 ] && [ -d "\${f%/environ}" ] && exit 11; done; exit 0' "$t" $u </dev/null 2>/dev/null`;
 
-// Guest markers cover independent SDK clients after launch. This registry also
-// covers transport setup/queueing before the guest can publish its marker.
-const activeRuns = new Map<string, Map<string, number>>();
+// A launch can publish a process and a completed run can leave descendants
+// after an idle scan has already read an empty list.
+const activity = new Map<string, { active: number; scans: number; generation: number }>();
 
-export const isRunActive = (provider: string, id: string) =>
-  (activeRuns.get(provider)?.get(id) ?? 0) > 0;
+export function trackActivity(provider: string, id: string, kind: "run" | "launch" | "scan") {
+  const key = JSON.stringify([provider, id]);
+  const state = activity.get(key) ?? { active: 0, scans: 0, generation: 0 };
+  activity.set(key, state);
 
-function trackRun(provider: string, id: string) {
-  let runs = activeRuns.get(provider);
-
-  if (!runs) {
-    runs = new Map();
-    activeRuns.set(provider, runs);
+  if (kind === "scan") state.scans++;
+  else {
+    state.active++;
+    state.generation++;
   }
 
-  const counts = runs;
-  counts.set(id, (counts.get(id) ?? 0) + 1);
+  const generation = state.generation;
 
-  return () => {
-    const count = (counts.get(id) ?? 1) - 1;
+  return {
+    busy: () => state.active > 0 || state.generation !== generation,
+    finish() {
+      if (kind === "scan") state.scans--;
+      else state.active--;
 
-    if (count) counts.set(id, count);
-    else counts.delete(id);
-
-    if (!counts.size) activeRuns.delete(provider);
+      if (!state.active && !state.scans) activity.delete(key);
+    },
   };
 }
 
@@ -294,14 +294,14 @@ export interface RunObservation {
   readonly error?: SandboxError;
 }
 
-/** `guard` runs before each command: it throws when the handle is closed and waits for secret recovery. baseEnv is read per command. */
+/** `guard` runs before each command: it throws when closed and reports whether secrets are known. baseEnv is read per command. */
 export function makeRun(
   provider: Provider,
   id: string,
   redactor: Redactor,
   baseEnv: Record<string, string>,
-  count: (bytes: number) => void,
-  guard: () => void | Promise<void> = () => {},
+  count: (bytes: number, resolved: boolean) => void,
+  guard: (signal?: AbortSignal) => Promise<boolean>,
   onFinish?: (observation: RunObservation) => void,
 ) {
   return (command: string, initial: RunOptions = {}): RunHandle => {
@@ -320,8 +320,10 @@ export function makeRun(
       const started = Date.now();
       const cwd = pathOf(options.cwd);
 
+      let recovered = false;
+
       try {
-        await guard();
+        recovered = await guard(options.signal);
         const timeoutMs = options.timeoutMs ?? 120_000;
         const max = options.maxOutputBytes ?? 1_048_576;
 
@@ -333,7 +335,8 @@ export function makeRun(
           output = new BufferCap(max * 2);
 
         const controller = new AbortController();
-        let timedOut = options.signal?.aborted ?? false;
+        const skipped = options.signal?.aborted ?? false;
+        let timedOut = skipped;
 
         const abort = () => {
           timedOut = true;
@@ -344,7 +347,7 @@ export function makeRun(
         const cancelTimer = setLongTimeout(abort, timeoutMs);
         const activePath = `/tmp/.sandbox-sdk/runs/${crypto.randomUUID()}`;
         let completed = false;
-        const finish = trackRun(provider.name, id);
+        const { finish } = trackActivity(provider.name, id, "run");
 
         const interleaved = chunkRedactor(
           redactor,
@@ -360,7 +363,7 @@ export function makeRun(
           interleaved.push(chunk);
         });
 
-        let outcome: RunResult;
+        let outcome: RunResult | undefined;
 
         try {
           if (timedOut) controller.abort();
@@ -398,7 +401,6 @@ export function makeRun(
           timedOut ||= result.timedOut;
           filter.flush();
           interleaved.flush();
-          count(stdout.total + stderr.total);
 
           outcome = {
             ok: !timedOut && result.exitCode === 0,
@@ -414,8 +416,8 @@ export function makeRun(
               filter.truncated ||
               interleaved.truncated,
             timedOut,
-            cwd: redactor.text(cwd),
-            command: redactor.text(command),
+            cwd: recovered ? redactor.text(cwd) : "[REDACTED]",
+            command: recovered ? redactor.text(command) : "[REDACTED]",
           };
         } catch (error) {
           filter.flush();
@@ -424,11 +426,12 @@ export function makeRun(
           bus.fail(mapped);
           throw mapped;
         } finally {
+          count(stdout.total + stderr.total, outcome !== undefined);
           cancelTimer();
           options.signal?.removeEventListener("abort", abort);
 
           // Backup for the guest's own EXIT trap, which a kill can skip. The run's result stands.
-          if (!completed && !provider.inlineActivity && !provider.procActivity)
+          if (!skipped && !completed && !provider.inlineActivity && !provider.procActivity)
             await Promise.resolve()
               .then(() => provider.files.remove(id, activePath, { recursive: true }))
               .catch(() => {});
@@ -448,8 +451,8 @@ export function makeRun(
       } catch (error) {
         const mapped = redactor.error(error, provider.name, id);
         onFinish?.({
-          command: redactor.text(command),
-          cwd: redactor.text(cwd),
+          command: recovered ? redactor.text(command) : "[REDACTED]",
+          cwd: recovered ? redactor.text(cwd) : "[REDACTED]",
           durationMs: Date.now() - started,
           error: mapped,
         });

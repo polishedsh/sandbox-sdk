@@ -1,6 +1,6 @@
 {
   "name": "@opencoredev/sandbox-sdk",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "description": "One TypeScript API for cloud and local sandboxes: E2B, Daytona, Vercel, Upstash, Docker, and more. Run commands, edit files, start servers, and give AI agents a sandbox.",
   "keywords": [
     "agent-tools",
@@ -186,9 +186,11 @@
     "lint": "oxlint src tests scripts",
     "test": "timeout 360s vitest run --maxWorkers=4 && bun scripts/size.ts",
     "check:size": "bun scripts/size.ts",
+    "smoke:package": "bun scripts/package-smoke.ts",
     "smoke:consumer": "timeout 900s bun scripts/consumer-smoke.ts",
     "smoke:consumer:nopeers": "timeout 900s bun scripts/consumer-smoke-nopeers.ts",
-    "smoke:bundle": "timeout 600s bun scripts/bundle-smoke.ts"
+    "smoke:bundle": "timeout 600s bun scripts/bundle-smoke.ts",
+    "smoke:workers": "timeout 600s bun scripts/workers-smoke.ts"
   },
   "devDependencies": {
     "@basetenlabs/sandbox": "0.5.0",
@@ -198,10 +200,11 @@
     "@daytonaio/sdk": "^0.225.0",
     "@insforge/instabox-sdk": "0.9.0",
     "@mastra/core": "^1.78.0",
+    "@microsandbox/remote": "0.8.7",
     "@openai/agents": "^0.20.0",
     "@rivet-dev/agentos-core": "0.4.1",
     "@superserve/sdk": "0.11.4",
-    "@tenkicloud/sandbox": "^1.7.0",
+    "@tenkicloud/sandbox": "^1.12.0",
     "@upstash/box": "^0.7.9",
     "@vercel/sandbox": "3.8.0",
     "ai": "^7.0.143",
@@ -209,10 +212,10 @@
     "e2b": "2.56.0",
     "esbuild": "0.28.1",
     "freestyle": "0.2.20",
-    "microsandbox": "0.8.1",
     "modal": "0.11.1",
     "railway": "3.16.0",
     "vitest": "^4.1.12",
+    "workerd": "1.20261217.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -220,6 +223,7 @@
     "@beamcloud/beam-js": "^1.1.6",
     "@boxd-sh/sdk": ">=0.2.17 <0.4.0",
     "@mastra/core": "^1.78.0",
+    "@microsandbox/remote": "^0.8.7",
     "@openai/agents": "^0.20.0",
     "@rivet-dev/agentos-core": "0.4.1",
     "@tenkicloud/sandbox": "^1.4.1",
@@ -277,6 +281,9 @@
       "optional": true
     },
     "disk": {
+      "optional": true
+    },
+    "@microsandbox/remote": {
       "optional": true
     },
     "microsandbox": {

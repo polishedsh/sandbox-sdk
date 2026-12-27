@@ -166,7 +166,7 @@ const subjects: readonly Subject[] = [
     build: () => maritime({ apiKey: offlineKey, baseUrl: "https://offline.invalid" }),
   },
   {
-    column: "Microsandbox",
+    column: "microsandbox",
     build: () =>
       createMicrosandboxProvider(
         { apiKey: offlineKey, baseUrl: "https://offline.invalid" },

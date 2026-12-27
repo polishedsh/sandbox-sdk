@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.7.0
+
+### Minor Changes
+
+- 432656d: Run the SDK in Cloudflare Workers with E2B. The [Workers guide](https://sandbox-sdk.app/docs/integrations/cloudflare-workers) covers settings, client disconnects and one sandbox per project. Local file transfers that a runtime can't do now throw `unsupported`, and Instabox refuses a redirect immediately instead of retrying it.
+- 14c0d04: Switch the microsandbox provider adapter's optional peer dependency from `microsandbox` to `@microsandbox/remote` (`^0.8.7`), which drops the local hypervisor binary and properly declares platform `optionalDependencies` across all five targets so no manual platform-package workaround is required. Existing installations with only the legacy `microsandbox` peer continue working via an automatic fallback in both the adapter loader and CLI readiness checks.
+
+### Patch Changes
+
+- 405902f: Read process logs in blocks inside the sandbox instead of one byte at a time. A full page of `logs()` or `lines()` took about 50 ms inside the sandbox and now takes about 10 ms, and the process's own log writes wait less behind the read.
+- afb5396: Cancel runs promptly during secret recovery and hide the command and working directory until recovery finishes. Stop delivering buffered stream frames after cancellation. Fix searches in large logs and stop traversing directories once the match limit is reached.
+- 405902f: Redact secrets from command output with far less CPU. On one test machine, a run that printed 2 MB line by line with four secrets registered held the event loop for about 1.2 s and now takes about 50 ms. The redacted output is unchanged.
+- 611ba13: Keep active sandboxes out of idle cleanup and preserve process output across stream failures. Report an uncertain stop when cancellation cannot confirm that a process exited. Long memory sandbox timeouts now wait for the requested interval.
+- afb5396: Fix stopping a memory sandbox process by name after another client reuses the name. Stopping the finished handle leaves the replacement running.
+
+## 1.6.0
+
+### Minor Changes
+
+- 7635c2d: Preserve allocated `sandboxId` when `createSandbox()` fails during handle initialization, propagate command cancellation and deadlines through Boat/Sandboxer env and stdin staging, and add per-provider `apiUrl`, `sandboxUrl`, and `previewUrl` options to `e2b()`.
+- cc9b440: Export `validateCreateOptions(provider, options?)` to validate create options without allocating a sandbox, add `deleteTemplate(provider, templateId)` for E2B and Modal, and add `from: "sandbox"` to `box.start()` port and HTTP readiness checks.
+
+### Patch Changes
+
+- 4d03f74: Poll `GET /v2/box/{id}` during Upstash Box snapshot restores until `creating` clears, skip `creating`/`error` boxes in `list()`, and preserve `sandboxId` on live metadata failures and 300 s boot timeouts.
+- 66d9eb8: Report `unsupported` before allocation when the installed Luxor SDK requires 256 MiB of memory. Older SDKs that accept 128 MiB still receive the exact requested size.
+
+  Scale Luxor file write deadlines from 30 seconds to four minutes for writes larger than 8 MiB so slower uploads can finish.
+
+- 88d49a5: Support Microsandbox Cloud's `"performance"` compute tier alongside the `"standard"` alias when decoding sandbox responses, validating `computeType`, and scoping `list()` / `find()`.
+- 71eb8a5: Keep derived secret forms from hiding a credential in error messages or widening the stream redactor's holdback.
+- adfb9ba: Simplify file helper, process, MCP, and CLI internals and fix edge-case handling in file copy/move/append, process stop/wait, MCP batch/stdio handling, and CLI JSON/TOML parsing.
+
 ## 1.5.0
 
 ### Minor Changes

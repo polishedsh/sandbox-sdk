@@ -1,11 +1,8 @@
 import { posix, resolve, relative } from "node:path";
-import { tmpdir } from "node:os";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { promises as local } from "node:fs";
 import type { Provider, FileEvent, FileInfo, WriteOptions } from "./provider.js";
 import { SandboxError, invalid, isNotFound, type ErrorCode, type Redactor } from "./errors.js";
 import type { FileOperation } from "./events.js";
+import { hostExec as execHost, hostFiles } from "./host.js";
 import { neverSent } from "./http.js";
 import { pathOf, defaults } from "./run.js";
 import { quote } from "./shared/shell.js";
@@ -197,25 +194,24 @@ try:
 except Exception:
  os.unlink(t);sys.exit(70)`;
 
-// search: list the whole tree first in the adapter's list order (lstat types, like the RPC walk), then
+// search: walk depth first in the adapter's list order (lstat types, like the RPC walk),
 // read regular files in that order and print [path, line, base64 line] for each line holding the query
 // bytes, up to the limit. The glob arrives as a regular expression in the input and is only compiled.
 const searchScript = `import base64,json,os,re,stat,sys
 def u(s):
  if all(c<="\\uffff" for c in s):return s
  b=s.encode("utf-16-le","surrogatepass");return "".join(chr(int.from_bytes(b[i:i+2],"little")) for i in range(0,len(b),2))
-files=[]
 def walk(d,rel):
  names=os.listdir(d)
  for b in sorted(names) if order=="name" else names:
   p=os.path.join(d,b);s=os.lstat(p);name=b.decode("utf-8","replace");r=rel+name
-  if stat.S_ISREG(s.st_mode) and (g is None or g.fullmatch(u(r)) or (base and g.fullmatch(u(name)))):files.append((p,os.path.join(root,r)))
-  elif stat.S_ISDIR(s.st_mode):walk(p,r+"/")
+  if stat.S_ISREG(s.st_mode) and (g is None or g.fullmatch(u(r)) or (base and g.fullmatch(u(name)))):yield p,os.path.join(root,r)
+  elif stat.S_ISDIR(s.st_mode):yield from walk(p,r+"/")
 try:
  a=json.loads(os.environ.get("SANDBOX_SDK_INPUT") or sys.stdin.buffer.read())
  root=a["root"];q=a["query"].encode();g=re.compile(a["pattern"]) if a["pattern"] else None;base=a["base"]is True;mx=int(a["max"]);order=a["order"]
- walk(os.fsencode(root),"");n=0
- for p,shown in files:
+ n=0
+ for p,shown in walk(os.fsencode(root),""):
   with open(p,"rb") as h:lines=h.read().split(b"\\n")
   for i,line in enumerate(lines):
    if q in line:
@@ -590,7 +586,6 @@ export function makeFiles(
 ): Files & Disposable {
   const fs = provider.files;
   const watchers = new Set<() => void>();
-  const execHost = promisify(execFile);
 
   // Directory transfers shell out to the host's tar; a missing binary or local permission denial
   // is a host problem, not a provider failure.
@@ -1510,6 +1505,7 @@ ${mark ? `mkdir -p ${quote(posix.dirname(mark))} && printf '%s' "$tree" > ${quot
     upload: (source, target, options) =>
       track("upload", pathOf(target), () =>
         safe(async () => {
+          const { local, tmpdir } = await hostFiles();
           const root = resolve(source);
 
           const rootStat = await onHost(root, () => local.lstat(root));
@@ -1569,6 +1565,8 @@ ${mark ? `mkdir -p ${quote(posix.dirname(mark))} && printf '%s' "$tree" > ${quot
     download: (source, target) =>
       track("download", pathOf(source), () =>
         safe(async () => {
+          const { local, tmpdir } = await hostFiles();
+
           if (fs.transfer !== "files" && (await fs.stat(id, pathOf(source))).type === "directory") {
             const temporary = await local.mkdtemp(resolve(tmpdir(), "sandbox-sdk-download-"));
             const archive = `/tmp/.sandbox-sdk/download-${crypto.randomUUID()}.tar`;
@@ -1637,24 +1635,28 @@ ${mark ? `mkdir -p ${quote(posix.dirname(mark))} && printf '%s' "$tree" > ${quot
           // A secret spanning lines can't be redacted one guest line at a time: redact whole files on the host.
           const multiline = redactor.secrets.some((secret) => secret.includes("\n"));
 
-          // Redact with full file context, keeping one entry per original line so line numbers hold.
-          const redactedLines = (content: string): string[] => {
-            const out = [""];
+          // Redact in full file context, repeating the marker on every line a secret spans.
+          function* redactedLines(content: string) {
+            let line = "";
 
             for (const seg of redactor.redactSegments(content).segments) {
-              const parts = seg.redacted
-                ? content
-                    .slice(seg.start, seg.end)
-                    .split("\n")
-                    .map(() => seg.text)
-                : seg.text.split("\n");
+              const source = seg.redacted ? content.slice(seg.start, seg.end) : seg.text;
+              let start = 0;
 
-              out[out.length - 1] += parts[0] ?? "";
-              out.push(...parts.slice(1));
+              for (;;) {
+                const end = source.indexOf("\n", start);
+                line += seg.redacted ? seg.text : source.slice(start, end < 0 ? undefined : end);
+
+                if (end < 0) break;
+
+                yield line;
+                line = "";
+                start = end + 1;
+              }
             }
 
-            return out;
-          };
+            yield line;
+          }
 
           // An empty query also matches the empty tail after a final newline, and no line holds a newline: keep the RPC walk for both.
           // The guest walks in the adapter's list order, so maxMatches stops at the same files; without one, keep the RPC walk.
@@ -1717,18 +1719,31 @@ ${mark ? `mkdir -p ${quote(posix.dirname(mark))} && printf '%s' "$tree" > ${quot
             }
           }
 
-          for (const entry of await list(options.path, { recursive: true, glob: options.glob }))
-            if (entry.type === "file") {
-              // Strip a leading UTF-8 BOM from line 1 so matching behaves consistently on BOM files.
-              const lines = redactedLines((await read(entry.path)).replace(/^\uFEFF/, ""));
-
-              for (const [index, text] of lines.entries())
-                if (text.includes(query)) {
-                  result.push({ path: entry.path, line: index + 1, text });
-
-                  if (result.length >= max) return result;
-                }
+          async function* searchFiles(dir: string): AsyncGenerator<string> {
+            for (const entry of await fs.list(id, dir)) {
+              if (entry.type === "directory") yield* searchFiles(entry.path);
+              else if (
+                entry.type === "file" &&
+                (!options.glob || globMatch(posix.relative(root, entry.path), options.glob))
+              )
+                yield entry.path;
             }
+          }
+
+          for await (const path of searchFiles(root)) {
+            // Strip a leading UTF-8 BOM from line 1 so matching behaves consistently on BOM files.
+            const lines = redactedLines((await read(path)).replace(/^\uFEFF/, ""));
+            let line = 0;
+
+            for (const text of lines) {
+              line++;
+
+              if (!text.includes(query)) continue;
+              result.push({ path, line, text });
+
+              if (result.length >= max) return result;
+            }
+          }
 
           return result;
         }),

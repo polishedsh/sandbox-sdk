@@ -24,7 +24,14 @@ import {
   type SandboxEventBase,
 } from "./events.js";
 import { attachHandle, detachHandle, forgetSandbox, untilAborted, withKeyLock } from "./keys.js";
-import { makeRun, chunkRedactor, defaults, pathOf, secretRecoveryCommand } from "./run.js";
+import {
+  makeRun,
+  chunkRedactor,
+  defaults,
+  pathOf,
+  secretRecoveryCommand,
+  trackActivity,
+} from "./run.js";
 import { quote } from "./shared/shell.js";
 import { isString } from "./shared/narrow.js";
 import { makeFiles, removeIfPresent } from "./files.js";
@@ -229,9 +236,22 @@ export async function makeHandle<N>(
   }
 
   // Recovery can be slow, and close or destroy can land while it runs, so check again once it settles, even if it failed.
-  const guard = async () => {
+  const guard = async (signal?: AbortSignal) => {
     check();
-    await ready().finally(check);
+
+    if (signal?.aborted) return recovered;
+
+    // A cancelled run can stop waiting without cancelling recovery for other callers.
+    try {
+      if (signal && !recovered) await untilAborted(ready(), signal, "Run aborted.");
+      else await ready();
+    } catch (error) {
+      if (!signal?.aborted) throw error;
+    } finally {
+      check();
+    }
+
+    return recovered;
   };
 
   const onEvent = options.onEvent;
@@ -335,8 +355,8 @@ export async function makeHandle<N>(
     info.id,
     redactor,
     baseEnv,
-    (bytes) => {
-      commands++;
+    (bytes, resolved) => {
+      if (resolved) commands++;
       bytesOut += bytes;
     },
     guard,
@@ -402,6 +422,16 @@ export async function makeHandle<N>(
       return action();
     });
 
+  const launching = async <T>(action: () => Promise<T>) => {
+    const { finish } = trackActivity(provider.name, info.id, "launch");
+
+    try {
+      return await direct(action);
+    } finally {
+      finish();
+    }
+  };
+
   // Process handles read logs and env, so each call waits for recovery. One wrapper per handle keeps identity stable.
   const gated = new WeakMap<ProcessHandle, ProcessHandle>();
 
@@ -437,11 +467,12 @@ export async function makeHandle<N>(
 
         return handle.stop(options);
       },
-      restart: async () => {
-        await direct(guard);
+      restart: () =>
+        launching(async () => {
+          await guard();
 
-        return handle.restart();
-      },
+          return handle.restart();
+        }),
       wait: async (options = {}) => {
         const timeoutMs = options.timeoutMs ?? defaultWaitTimeoutMs;
 
@@ -727,7 +758,7 @@ export async function makeHandle<N>(
       const started = Date.now();
 
       try {
-        const proc = await direct(async () => {
+        const proc = await launching(async () => {
           const signal = startOptions?.signal;
 
           if (signal?.aborted)

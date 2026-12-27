@@ -3,9 +3,9 @@ title: Install
 description: Install Sandbox SDK, plus the provider SDK for Vercel, Modal, Baseten, Beam, Archil, Upstash, Railway, Luxor, boxd, or agentOS if you use one. Requirements, optional packages, and where your keys must stay.
 ---
 
-Sandbox SDK is one npm package. The core has no runtime dependencies. E2B, Daytona, Freestyle, Superserve, Instabox, Maritime, Styne, Buddy, Agent 37, Boat, and Sandboxer need nothing else, because their adapters call the provider's HTTP API directly. Vercel, Modal, Baseten, Beam, Archil, Microsandbox, Upstash Box, Railway, Luxor, boxd, and agentOS need that provider's official SDK installed next to it, and you only install the ones you use.
+Sandbox SDK is one npm package. The core has no runtime dependencies. E2B, Daytona, Freestyle, Superserve, Instabox, Maritime, Styne, Buddy, Agent 37, Boat, and Sandboxer need nothing else, because their adapters call the provider's HTTP API directly. Vercel, Modal, Baseten, Beam, Archil, microsandbox, Upstash Box, Railway, Luxor, boxd, and agentOS need that provider's official SDK installed next to it, and you only install the ones you use.
 
-This is OpenCore's `@opencoredev/sandbox-sdk`, not Cloudflare's [`@cloudflare/sandbox`](https://www.npmjs.com/package/@cloudflare/sandbox). The latest npm release is 1.5.0, published December 4, 2026 ([npm](https://www.npmjs.com/package/@opencoredev/sandbox-sdk/v/1.5.0)). It ships 21 cloud provider adapters plus Local (Docker), agentOS, and Memory, along with the `sandbox-sdk` [CLI](/reference/cli) and zero-dependency [MCP server](/integrations/mcp).
+This is OpenCore's `@opencoredev/sandbox-sdk`, not Cloudflare's [`@cloudflare/sandbox`](https://www.npmjs.com/package/@cloudflare/sandbox) ([how they differ](/concepts/how-it-works#faq)). The latest npm release is 1.5.0, published December 4, 2026 ([npm](https://www.npmjs.com/package/@opencoredev/sandbox-sdk/v/1.5.0)). It ships 21 cloud provider adapters plus Local (Docker), agentOS, and Memory, along with the `sandbox-sdk` [CLI](/reference/cli) and zero-dependency [MCP server](/integrations/mcp).
 
 ## 1. Install the package
 
@@ -235,7 +235,7 @@ These are optional peer dependencies. Importing the package root never loads the
 - ESM only. Use `import`, not `require`.
 - TypeScript is optional. Types ship with the package.
 - A server. Provider keys must never reach a browser bundle, so call the SDK from a route handler, a server action, a background job, or a script.
-- A Node.js runtime, not an edge runtime. The core imports `node:fs`, `node:child_process`, `node:os`, and `node:path`, so Cloudflare Workers, Vercel Edge Functions, and Deno Deploy are not supported, even with a provider that only calls an HTTP API. On Vercel and Netlify, use the Node.js runtime for the route that creates sandboxes.
+- Or [Cloudflare Workers](/integrations/cloudflare-workers), with E2B. Other edge runtimes, such as Vercel Edge Functions and Deno Deploy, aren't supported. On Vercel and Netlify, use the Node.js runtime for the route that creates sandboxes.
 
 ## Bundling
 

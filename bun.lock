@@ -103,20 +103,15 @@
         "@boxd-sh/sdk": "0.3.2",
         "@daytonaio/sdk": "^0.225.0",
         "@insforge/instabox-sdk": "0.9.0",
+        "@microsandbox/remote": "0.8.7",
         "@superserve/sdk": "0.11.4",
-        "@tenkicloud/sandbox": "^1.7.0",
+        "@tenkicloud/sandbox": "^1.12.0",
         "@upstash/box": "^0.7.9",
         "@vercel/sandbox": "3.8.0",
         "disk": "1.12.1",
         "e2b": "2.56.0",
         "freestyle": "0.2.20",
-        "microsandbox": "0.8.1",
         "vitest": "^4.1.12",
-      },
-      "optionalDependencies": {
-        "@superradcompany/microsandbox-darwin-arm64": "0.8.1",
-        "@superradcompany/microsandbox-linux-arm64-gnu": "0.8.1",
-        "@superradcompany/microsandbox-linux-x64-gnu": "0.8.1",
       },
     },
     "examples/ai-app-builder": {
@@ -178,7 +173,7 @@
     },
     "packages/sdk": {
       "name": "@opencoredev/sandbox-sdk",
-      "version": "1.5.0",
+      "version": "1.7.0",
       "bin": {
         "sandbox-sdk": "./dist/cli.js",
       },
@@ -190,10 +185,11 @@
         "@daytonaio/sdk": "^0.225.0",
         "@insforge/instabox-sdk": "0.9.0",
         "@mastra/core": "^1.78.0",
+        "@microsandbox/remote": "0.8.7",
         "@openai/agents": "^0.20.0",
         "@rivet-dev/agentos-core": "0.4.1",
         "@superserve/sdk": "0.11.4",
-        "@tenkicloud/sandbox": "^1.7.0",
+        "@tenkicloud/sandbox": "^1.12.0",
         "@upstash/box": "^0.7.9",
         "@vercel/sandbox": "3.8.0",
         "ai": "^7.0.143",
@@ -201,10 +197,10 @@
         "e2b": "2.56.0",
         "esbuild": "0.28.1",
         "freestyle": "0.2.20",
-        "microsandbox": "0.8.1",
         "modal": "0.11.1",
         "railway": "3.16.0",
         "vitest": "^4.1.12",
+        "workerd": "1.20261217.1",
         "zod": "^4.6.7",
       },
       "peerDependencies": {
@@ -212,6 +208,7 @@
         "@beamcloud/beam-js": "^1.1.6",
         "@boxd-sh/sdk": ">=0.2.17 <0.4.0",
         "@mastra/core": "^1.78.0",
+        "@microsandbox/remote": "^0.8.7",
         "@openai/agents": "^0.20.0",
         "@rivet-dev/agentos-core": "0.4.1",
         "@tenkicloud/sandbox": "^1.4.1",
@@ -230,6 +227,7 @@
         "@beamcloud/beam-js",
         "@boxd-sh/sdk",
         "@mastra/core",
+        "@microsandbox/remote",
         "@openai/agents",
         "@rivet-dev/agentos-core",
         "@tenkicloud/sandbox",
@@ -245,6 +243,11 @@
       ],
     },
   },
+  "trustedDependencies": [
+    "esbuild",
+    "better-sqlite3",
+    "cbor-extract",
+  ],
   "overrides": {
     "@astrojs/prism@>=4.0.0 <4.1.2": {
       ".": "4.1.2",
@@ -573,6 +576,16 @@
 
     "@clack/prompts": ["@clack/prompts@1.8.1", "", { "dependencies": { "@clack/core": "1.5.1", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-dlT1m5e/0yUL0kRNcQn7yGLVThkgbB0Ga/1AmfDDC/8ik6AIiSf2QLQO2zPYvefsHP0aFgxO93cVLCCfDp7kzQ=="],
 
+    "@cloudflare/workerd-darwin-64": ["@cloudflare/workerd-darwin-64@1.20261217.1", "", { "os": "darwin", "cpu": "x64" }, "sha512-k1IwYOb1yEq/a8fxjs/Gm/VZj+4Qu15JPRN+XOcBOIgWCXQOaIcBdKtp6NMg2juIRKes0cgTwOd/MDVh+ArVhA=="],
+
+    "@cloudflare/workerd-darwin-arm64": ["@cloudflare/workerd-darwin-arm64@1.20261217.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-J1i6nu3XecojgFjm1/CPP7/FapGyEjBd5gnexK2S0XepQdrUZ634WtoVhdYFGlIpM5BnbXtxuuu+5hI9TQNeiA=="],
+
+    "@cloudflare/workerd-linux-64": ["@cloudflare/workerd-linux-64@1.20261217.1", "", { "os": "linux", "cpu": "x64" }, "sha512-6ireDdUoF4mykvpddXSOxGRAnsYAAtEHTNhKgM5fJOinZalq27RsMBib6pkKtEIhhsrECpRr3kO/T/fe/hOEWA=="],
+
+    "@cloudflare/workerd-linux-arm64": ["@cloudflare/workerd-linux-arm64@1.20261217.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-TmJ1AnmaTfeU+I1dMbUMuKN6fzD+y2eAcDDqVC4jntuuEwuNjMjqDIJDsqEuJ/HgbgKqvNO8/e9mWR/+RmkSMQ=="],
+
+    "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261217.1", "", { "os": "win32", "cpu": "x64" }, "sha512-743Lrj03iVREPzW/pR6Ogj5DFvs3CjM+SQtz/IiU6J3u9CyW00W5WfChXUB+0dFnybK+cT+T3c9L2s/rISUh6w=="],
+
     "@connectrpc/connect": ["@connectrpc/connect@2.1.2", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.7.0" } }, "sha512-MXkBijtcX09R10Eb6sFeIetc6w6746eio6xtfuyVOH7oQAacT1X0GzMIQFux6Qy8cq3W/T5qX5Bei8YbFtmRGA=="],
 
     "@connectrpc/connect-node": ["@connectrpc/connect-node@2.1.2", "", { "peerDependencies": { "@bufbuild/protobuf": "^2.7.0", "@connectrpc/connect": "2.1.2" } }, "sha512-+i/aAOpsI8sIx1mbYp6d99zvxaUSF6t/jP9Ux9maAmjsZPgmIQ3JuIeYi0zJIP9zlCnBlJjkpPosshCgdRuThQ=="],
@@ -775,9 +788,21 @@
 
     "@mermaid-js/parser": ["@mermaid-js/parser@2.0.1", "", { "dependencies": { "@chevrotain/types": "~13.2.0" } }, "sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA=="],
 
-    "@microsandbox/core": ["@microsandbox/core@0.8.1", "", { "dependencies": { "@microsandbox/types": "0.8.1" } }, "sha512-2+3kyjaS6dimNEcLDMGuB3ox+Ei1Asc1j/fzd6teEyHw2hob4dH7opeO+IT+NmEC9+bd06PH+JPXvhs3wnENQw=="],
+    "@microsandbox/core": ["@microsandbox/core@0.8.7", "", { "dependencies": { "@microsandbox/types": "0.8.7" } }, "sha512-vGLE6QFrRMfXhGrTq8VOzXq0iB+gIGi+ZjRgoDJm07ZeevHhUxiTI+6L/lTA2Tlg3jn2OH0KU/lvBYg1Hv8fYg=="],
 
-    "@microsandbox/types": ["@microsandbox/types@0.8.1", "", {}, "sha512-e7Hgw79D9z+6XrRneA0S4wvG8o95/HFSLR7ZX//UX+ZqJDFfmIe01Oa6UjQdfuBk4POkAkhNh3iH+PyGae5bMg=="],
+    "@microsandbox/remote": ["@microsandbox/remote@0.8.7", "", { "dependencies": { "@microsandbox/core": "0.8.7" }, "optionalDependencies": { "@microsandbox/remote-darwin-arm64": "0.8.7", "@microsandbox/remote-linux-arm64-gnu": "0.8.7", "@microsandbox/remote-linux-x64-gnu": "0.8.7", "@microsandbox/remote-win32-arm64-msvc": "0.8.7", "@microsandbox/remote-win32-x64-msvc": "0.8.7" } }, "sha512-0PIFoIKNYd2tl1UFiS7FX4OKrq+oEkxRBlSWZevUpccn8RFAe2zj17zmDVolYljT7tg9Gm3IeMl9q4ZD7vns1w=="],
+
+    "@microsandbox/remote-darwin-arm64": ["@microsandbox/remote-darwin-arm64@0.8.7", "", { "os": "darwin", "cpu": "arm64" }, "sha512-Kc0PUN5AreHjE5k3WX58US+AETwzMr+S4WI0uAqTcaoxofa5NeyNFxAV4klmMvp0iBSSvnwZmprEta3o5p5zjg=="],
+
+    "@microsandbox/remote-linux-arm64-gnu": ["@microsandbox/remote-linux-arm64-gnu@0.8.7", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-2zuNsXMCHaZIFAL129RItRnjTBGzggkz3MFtZwU2itBKMGiz/VHRtEWe2uO2ZNTS6nTvKTW5nxuHv2f0E/gX9w=="],
+
+    "@microsandbox/remote-linux-x64-gnu": ["@microsandbox/remote-linux-x64-gnu@0.8.7", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-3YwTS4RnUpnt4O11KHOoDqGanXfiYxgi/szc/YBz1RjbyD//BRRREB44YkZGklHNjfoTNpEneS48Em+XC2usLw=="],
+
+    "@microsandbox/remote-win32-arm64-msvc": ["@microsandbox/remote-win32-arm64-msvc@0.8.7", "", { "os": "win32", "cpu": "arm64" }, "sha512-xdVxACEjyGnKeX9+8UwShRHdnrWAZwKyS4kv7gEI49jZ6azB48AMpzCoTj0BmfCC2MwftcaxLMnqSAK5KvGJrQ=="],
+
+    "@microsandbox/remote-win32-x64-msvc": ["@microsandbox/remote-win32-x64-msvc@0.8.7", "", { "os": "win32", "cpu": "x64" }, "sha512-25W8zqZ5Z2IMCv/1BR/NeH02bKokPXBC2iK2l6ULe2lD1TQWFrVdnyKRm+9eJidG0Gqj9CdeuxlN6C8kUtxIwA=="],
+
+    "@microsandbox/types": ["@microsandbox/types@0.8.7", "", {}, "sha512-77TsPfYdFsykIQlgHOeWbbWCpM/qrNAqQzH1lsYtnKuCom05qC5eqeQu9Ivknz0iUWtRZ5bk2wzpc4HOsAz3pQ=="],
 
     "@modelcontextprotocol/client": ["@modelcontextprotocol/client@2.3.1", "", { "dependencies": { "@modelcontextprotocol/core": "2.3.1", "cross-spawn": "^7.0.5", "eventsource": "^3.0.2", "eventsource-parser": "^3.0.8", "jose": "^6.1.3", "pkce-challenge": "^5.0.0", "zod": "^4.2.0" } }, "sha512-mIGZXpHsjnZ6lD+gD/WCMpR5k8yVQQ8nNFH1N0Srf7AvnwTUMYD6pvTY8ng2+He5FfV7YMZLmrjL7cLa/cc3dQ=="],
 
@@ -1227,12 +1252,6 @@
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
-    "@superradcompany/microsandbox-darwin-arm64": ["@superradcompany/microsandbox-darwin-arm64@0.8.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-iQoQeJTIpm8it36qg0x2lrldovji03b3ybnhfNoTebeZNhAMgWuDIF4Oy7gwr0aULufWLrQNmefAuqefIzCFWA=="],
-
-    "@superradcompany/microsandbox-linux-arm64-gnu": ["@superradcompany/microsandbox-linux-arm64-gnu@0.8.1", "", { "os": "linux", "cpu": "arm64", "libc": "glibc" }, "sha512-wSHssqJ8lRtT8Min6GXVsHJ3rwWPvp7xsvDwtZ1O1+TqzxjWVFNxLnks5Dn9sfBcQm3+lIsbwdYI1kpVFbnS1w=="],
-
-    "@superradcompany/microsandbox-linux-x64-gnu": ["@superradcompany/microsandbox-linux-x64-gnu@0.8.1", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-lTLzcXo4Ft3i//OtYz9His/9Q52irYwk7cgzPfAaZU84TTLnZkEJadds3OtBJIOuaNIR1+5cnKa8QV2/3XYotA=="],
-
     "@superserve/sdk": ["@superserve/sdk@0.11.4", "", {}, "sha512-vFjtm3+Z+32tAxMIhUVCT+nYi3PpgyG48Au9F/Rh4qoFtjT3dzJJn+94zaTcPPfHeRFh0fex/Lh93ac5JWjr2w=="],
 
     "@swc/helpers": ["@swc/helpers@0.5.23", "", { "dependencies": { "tslib": "^2.8.0" } }, "sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw=="],
@@ -1293,7 +1312,7 @@
 
     "@takumi-rs/wasm": ["@takumi-rs/wasm@2.17.1", "", { "dependencies": { "@takumi-rs/helpers": "2.17.1" }, "peerDependencies": { "csstype": "*" }, "optionalPeers": ["csstype"] }, "sha512-f9gWUUO4afRBhvSRJVpRaqu4WthGYODtareygjgJJjzp6SCJnHLhFXx7AjuHh+kMjNfQyzCjCqpMeGXzIMJLjg=="],
 
-    "@tenkicloud/sandbox": ["@tenkicloud/sandbox@1.7.0", "", { "dependencies": { "@bufbuild/protobuf": "2.12.1", "@connectrpc/connect": "2.1.2", "@connectrpc/connect-node": "2.1.2", "ws": "8.21.3" } }, "sha512-jbb/5+OCeqNLcdgMJ6zxaCA991MAziDugi1n0F4U7Z3UXEEg2g0htVTcsepE/S2x+IHkTGqc0+2MApe9IyKfwQ=="],
+    "@tenkicloud/sandbox": ["@tenkicloud/sandbox@1.12.0", "", { "dependencies": { "@bufbuild/protobuf": "2.12.1", "@connectrpc/connect": "2.1.2", "@connectrpc/connect-node": "2.1.2", "ws": "8.23.1" } }, "sha512-OTQs24bd9ze7qDNUtqyFFAwFrtcublw2wrUwwJxna6gsPaIc1v6A1JfMgCZjM51tDVDGtOWJrG9LsRcgpA74Lw=="],
 
     "@turbo/darwin-64": ["@turbo/darwin-64@2.10.5", "", { "os": "darwin", "cpu": "x64" }, "sha512-ENvPwy3x5yS7MwNYHeWjqOBXkwIMp39Pd+/zXC6PoiNzF8EIvvLZOZZ+ny6L9x4WgS5vxUii2LM5gM+zjPdnWw=="],
 
@@ -2305,8 +2324,6 @@
 
     "micromatch": ["micromatch@4.0.8", "", { "dependencies": { "braces": "^3.0.3", "picomatch": "^2.3.1" } }, "sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA=="],
 
-    "microsandbox": ["microsandbox@0.8.1", "", { "dependencies": { "@microsandbox/core": "0.8.1" }, "bin": { "msb": "bin/microsandbox.cjs", "microsandbox": "bin/microsandbox.cjs" } }, "sha512-2WVYo6p6Jv19fHkaRjL2YUPE1z4JSdNH7CuyVQ9i8ImKgU8MDLoP0/J7tpmEM72UdWsJ91zjqaHvVJgJQWUdsw=="],
-
     "mime": ["mime@2.6.0", "", { "bin": { "mime": "cli.js" } }, "sha512-USPkMeET31rOMiarsBNIHZKLGgvKc/LrjofAnBlOttf5ajRvqiRA8QsenbcooctK6d6Ts6aqZXBA+XbkKthiQg=="],
 
     "mime-db": ["mime-db@1.52.0", "", {}, "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg=="],
@@ -2883,6 +2900,8 @@
 
     "widest-line": ["widest-line@4.0.1", "", { "dependencies": { "string-width": "^5.0.1" } }, "sha512-o0cyEG0e8GPzT4iGHphIOh0cJOV8fivsXxddQasHPHfoZf1ZexrfeA21w2NaEN1RHE+fXlfISmOE8R9N3u3Qig=="],
 
+    "workerd": ["workerd@1.20261217.1", "", { "optionalDependencies": { "@cloudflare/workerd-darwin-64": "1.20261217.1", "@cloudflare/workerd-darwin-arm64": "1.20261217.1", "@cloudflare/workerd-linux-64": "1.20261217.1", "@cloudflare/workerd-linux-arm64": "1.20261217.1", "@cloudflare/workerd-windows-64": "1.20261217.1" }, "hasInstallScript": true, "bin": { "workerd": "bin/workerd" } }, "sha512-J39scuU5NNaULJ3AeKl3zziWCGkP/hnKg3z5qUtukfPp/3rZoQpOyrDkc9y7FAEOPKvkP5t5A2bWP7WimtyNhg=="],
+
     "wrap-ansi": ["wrap-ansi@8.1.0", "", { "dependencies": { "ansi-styles": "^6.1.0", "string-width": "^5.0.1", "strip-ansi": "^7.0.1" } }, "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ=="],
 
     "wrappy": ["wrappy@1.0.2", "", {}, "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ=="],
@@ -3049,7 +3068,7 @@
 
     "@tenkicloud/sandbox/@bufbuild/protobuf": ["@bufbuild/protobuf@2.12.1", "", {}, "sha512-BvAMfS6LrgZiryOAZ4pBYucu4wG/Ei/9o9DZ9akbREnMLbPJiom2i8b9C8IsKErQoiKqVhrerzt3kOT/RrzLHg=="],
 
-    "@tenkicloud/sandbox/ws": ["ws@8.21.3", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw=="],
+    "@tenkicloud/sandbox/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "@types/ws/@types/node": ["@types/node@26.1.1", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-nxAkRSVkN1Y0JC1W8ky/fTfkGsMmcrRsbx+3XoZE+rMOX71kLYTV7fLXpqud1GpbpP5TuffXFqfX7fH2GgZREw=="],
 
