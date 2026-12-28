@@ -30,28 +30,32 @@ same plane for account-level calls such as `GET /settings`.
 - Tuist answers `503 fleet_busy` when no host had room within 25 seconds; nothing was created. The
   adapter asks again every 30 seconds for up to `capacityWaitMs` (3 minutes). A create is never sent
   again after any other failure: Tuist has no idempotency key for creates.
-- Setup runs one exec: it writes the SDK's environment file and marker (below), checks `python3`, `tar`,
+- Setup runs one exec: it writes the secret names and the environment file, checks `python3`, `tar`,
   `base64` and `curl`, and on macOS makes `/workspace`. macOS keeps `/` read-only, so `/workspace` is a
   synthetic link to `~/workspace`, added to `/etc/synthetic.conf` through the runner's passwordless
   `sudo` and stitched in at once with `apfs.util -t`. A failed setup deletes the sandbox.
 
 ## Keys, labels and environment
 
-Tuist sandboxes have no name, labels or metadata, so the adapter keeps them in the guest:
-`$HOME/.sandbox-sdk/metadata.json` (`{ version, key, labels, createdAt }`) and `$HOME/.sandbox-sdk/env`,
-which every command sources. A variable there applies only when the command's own environment lacks it.
+The key and labels are the sandbox's Tuist labels, sent with the create: the caller's labels,
+`sandbox-sdk`, and `sandbox-sdk-key` for the key, which `info.labels` leaves out. Tuist fixes them at
+create and keeps them outside the guest, so code in a sandbox cannot take another sandbox's key.
 
-- `keyMode` is `"best-effort"` and `readsMetadataOnlyWhenRunning` is set. `list` and `find` page the
-  account's sandboxes, skip integrations' (Amp Orbs, Claude sessions, agent environments), and read the
-  marker of each running one, eight at a time. A paused or archived sandbox is not read, because the exec
-  would resume it, so `find` misses a paused keyed sandbox and creates another one. Keys this client
-  created or found are checked first. Each provider sees only sandboxes of its own platform, and
-  `connect` answers `not_found` for the other platform's.
-- When several running sandboxes carry a key, `find` takes the one Tuist created first; the marker's own
-  `createdAt` is never trusted. Code running in any of the account's sandboxes can still write another
-  key into its own marker and be found under it while the real one is paused, so bind keys to users in
-  your app and give untrusted code its own account or token.
-- A sandbox without the marker is not the SDK's: `list` and `reapSandboxes` never return it.
+- Tuist takes 32 labels with names of up to 63 characters (letters, digits, `.`, `_`, `/`, `-`) and values
+  of up to 255. Others, and a key over 255 characters, fail `unsupported` before any request. A
+  server too old to return the labels fails `unsupported`, and the new sandbox is deleted.
+- `keyMode` is `"best-effort"`: two clients can create the same key at once. `find` takes the sandbox Tuist
+  created first. Keys this client created or found are checked first.
+- `list` and `find` filter by label on the server, and skip integrations' sandboxes (Amp Orbs, Claude
+  sessions, agent environments) and the other platform's. `connect` answers `not_found` for the latter.
+- Labels show from the sandbox's creation, before setup has written the environment and the names of its
+  secrets. Setup therefore ends by writing `$HOME/.sandbox-sdk/ready`, and `list` and `find` leave out a
+  running sandbox without it. The guest can write that file, so it never says whose sandbox it is.
+- `list` shows paused and archived sandboxes without waking them, so `reapSandboxes` deletes them too,
+  even with `idleOnly` and a background process that was running when Tuist paused the sandbox.
+  `find` wakes one to check that file, unless this client already knows the sandbox.
+- The environment is in `$HOME/.sandbox-sdk/env`, which every command sources. A variable there applies
+  only when the command's own environment lacks it.
 
 ## Commands
 

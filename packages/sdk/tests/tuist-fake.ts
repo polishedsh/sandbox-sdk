@@ -30,6 +30,7 @@ interface FakeSandbox {
   platform: "linux" | "darwin";
   state: string;
   insertedAt: string;
+  labels: JsonObject;
   commands: Map<string, FakeCommand>;
 }
 
@@ -83,6 +84,7 @@ export async function tuistFake(): Promise<TuistFake> {
     state: sandbox.state,
     platform: sandbox.platform,
     inserted_at: sandbox.insertedAt,
+    labels: sandbox.labels,
     amp_orb_id: null,
     agent_environment_id: null,
     anthropic_session_id: null,
@@ -230,7 +232,15 @@ export async function tuistFake(): Promise<TuistFake> {
     if (id === undefined || id === "") {
       if (method === "GET")
         return json(response, 200, {
-          sandboxes: [...sandboxes.values()].map(info),
+          sandboxes: [...sandboxes.values()].flatMap((sandbox) =>
+            [...where.searchParams].every(([name, value]) => {
+              const label = /^labels\[(.+)\]$/.exec(name)?.[1];
+
+              return label === undefined || sandbox.labels[label] === value;
+            })
+              ? [info(sandbox)]
+              : [],
+          ),
           pagination_metadata: { has_next_page: false },
         });
 
@@ -240,6 +250,7 @@ export async function tuistFake(): Promise<TuistFake> {
         platform: input.platform === "darwin" ? "darwin" : "linux",
         state: "running",
         insertedAt: new Date().toISOString(),
+        labels: isJsonObject(input.labels) ? input.labels : {},
         commands: new Map(),
       };
 

@@ -7,9 +7,9 @@
  * (`server/lib/tuist/sandboxes/AGENTS.md` in tuist/tuist). Behaviours below were checked against Tuist's
  * staging environment the same day.
  *
- * Tuist has no file API, no sandbox names, labels or metadata, and no user-facing snapshots, so:
+ * The SDK key and labels are the sandbox's Tuist labels, set at create and fixed after it, so code in a
+ * guest cannot change them. Tuist has no file API and no user-facing snapshots, so:
  * - files move through the exec endpoint (base64 for small files) and presigned uploads (large ones);
- * - the SDK key and labels live in a marker file in the guest, read with one exec per running sandbox;
  * - commands run through Tuist's detached commands API, which streams output, takes stdin and cancels the
  *   command's whole process group.
  */
@@ -35,7 +35,6 @@ import type {
 } from "../../provider.js";
 import { files as guestFiles, type Guest } from "../../shared/guest.js";
 import { isJsonObject } from "../../shared/json.js";
-import { parseMetadata } from "../../shared/metadata.js";
 import { isNumber, isString } from "../../shared/narrow.js";
 import { quote } from "../../shared/shell.js";
 import { ndjson } from "../../streams.js";
@@ -112,6 +111,7 @@ interface CreateBody {
   memory_mb?: number;
   workspace_gb?: number;
   lifetime_seconds?: number;
+  labels: Labels;
 }
 
 /** Tuist's machine sizes (`Tuist.Sandboxes.Schemas.shape/0`): vCPUs and MiB of memory per preset. */
@@ -120,9 +120,21 @@ const machines = {
   darwin: { small: [8, 8192], medium: [8, 16384], large: [8, 24576] },
 } as const;
 
-/** Where the adapter keeps the SDK's key, labels and environment in the guest. */
+/** The label the core stamps on every sandbox it creates, and the adapter's own label for the key. */
+const sdkLabel: Labels = { "sandbox-sdk": "1" };
+const keyLabel = "sandbox-sdk-key";
+
+/** Tuist's limits on labels (`Tuist.Sandboxes.Sandbox.labels_valid?/1`). */
+const maxLabels = 32;
+const maxLabelValue = 255;
+const labelName = /^(?=.{1,63}$)[A-Za-z0-9]([A-Za-z0-9._/-]*[A-Za-z0-9])?$/;
+
+/**
+ * Where the adapter keeps the sandbox's environment in the guest, and the empty file that says setup
+ * finished. The guest can write both, so neither ever says whose sandbox it is.
+ */
 const sdkDir = '"$HOME/.sandbox-sdk"';
-const metadataFile = `${sdkDir}/metadata.json`;
+const readyFile = `${sdkDir}/ready`;
 const envFile = `${sdkDir}/env`;
 
 /** Where the core reads the names of the secrets to redact. */
@@ -227,8 +239,48 @@ const darwinWorkspace = [
   `fi`,
 ].join("\n");
 
-const matches = (info: SandboxInfo, labels: Labels) =>
-  Object.entries(labels).every(([key, value]) => info.labels[key] === value);
+const matches = (labels: Labels, wanted: Labels) =>
+  Object.entries(wanted).every(([key, value]) => labels[key] === value);
+
+/** `labels`, refused here with the reason when Tuist would refuse them. */
+function checkLabels(labels: Labels) {
+  const entries = Object.entries(labels);
+
+  if (entries.length > maxLabels)
+    throw fail(
+      `a sandbox holds at most ${maxLabels} labels, counting the SDK's own two`,
+      "unsupported",
+    );
+
+  for (const [key, value] of entries) {
+    if (!labelName.test(key))
+      throw fail(
+        "a label name is at most 63 letters, digits, dots, underscores, slashes and dashes, and starts and ends with a letter or digit",
+        "unsupported",
+      );
+
+    if (value.length > maxLabelValue)
+      throw fail(
+        `${key === keyLabel ? "the key" : `label ${key}`} is longer than ${maxLabelValue} characters`,
+        "unsupported",
+      );
+  }
+
+  return labels;
+}
+
+/** The sandbox as the SDK sees it, from Tuist's answer alone. `undefined` in a state the SDK cannot use. */
+function infoOf(sandbox: TuistSandbox): SandboxInfo | undefined {
+  const state = stateOf(sandbox.state);
+
+  if (state === undefined) return undefined;
+  const { [keyLabel]: key, ...labels } = sandbox.labels;
+  const info: SandboxInfo = { id: sandbox.id, labels, state, createdAt: sandbox.insertedAt };
+
+  if (key !== undefined) info.key = key;
+
+  return info;
+}
 
 export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
   const platform = options.platform ?? "linux";
@@ -331,69 +383,41 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     return result.stdout;
   }
 
-  /** The SDK's key and labels, from the guest's marker; `undefined` when it has none or it can't be read. */
-  async function markerOf(id: string) {
-    const text = await raw(id, `cat ${metadataFile} 2>/dev/null || true`);
+  /**
+   * Whether setup finished. Tuist shows a sandbox's labels from its creation, before setup wrote the
+   * environment and the names of its secrets, and a client that used it then could print them. Resumes
+   * a paused sandbox.
+   */
+  const isReady = async (id: string) =>
+    (await raw(id, `[ ! -e ${readyFile} ] || echo ready`)).trim() === "ready";
 
-    if (!text.trim()) return undefined;
+  /** This platform's sandboxes the SDK created that carry `labels`, whether or not setup finished. */
+  async function labelled(labels: Labels): Promise<SandboxInfo[]> {
+    const wanted = checkLabels({ ...labels, ...sdkLabel });
 
-    return parseMetadata(text, () => {
-      throw fail("the sandbox's SDK metadata could not be read", "provider", { sandboxId: id });
-    });
-  }
-
-  /** The sandbox as the SDK sees it, and whether it carries the SDK's marker (read only when running). */
-  async function infoOf(sandbox: TuistSandbox) {
-    const state = stateOf(sandbox.state);
-
-    if (state === undefined) return undefined;
-    const info: SandboxInfo = { id: sandbox.id, labels: {}, state, createdAt: sandbox.insertedAt };
-
-    // Reading the marker runs a command, which would resume a paused sandbox: only a running one is read.
-    if (sandbox.state !== "running") return { info, marked: false };
-    const marker = await markerOf(sandbox.id);
-
-    if (!marker) return { info, marked: false };
-
-    // Code in the guest can rewrite the marker, so its time never decides which sandbox holds a key:
-    // the creation time is always Tuist's.
-    info.labels = marker.labels;
-
-    if (isString(marker.key)) info.key = marker.key;
-
-    return { info, marked: true };
-  }
-
-  /** Every running sandbox of this provider's platform the SDK created, with its key and labels. */
-  async function sdkSandboxes(): Promise<SandboxInfo[]> {
-    const candidates: TuistSandbox[] = [];
-
-    for (let page = 1; page <= 100; page++) {
-      const { sandboxes, next } = parseSandboxPage(
-        await http.json({ method: "GET", path: "/", query: { page, page_size: 100 } }),
-      );
-
-      // Integrations' sandboxes (Amp Orbs, Claude sessions) are never the SDK's, and their guests are
-      // admin-only. Both platforms share the account's list; a provider sees only its own platform.
-      candidates.push(
-        ...sandboxes.filter(
-          (box) => !box.integration && box.state === "running" && box.platform === platform,
-        ),
-      );
-
-      if (!next) break;
-    }
+    const filter = Object.fromEntries(
+      Object.entries(wanted).map(([key, value]) => [`labels[${key}]`, value]),
+    );
 
     const found: SandboxInfo[] = [];
 
-    // Eight marker reads at a time. A sandbox the token may not enter, or that is busy, is not counted.
-    for (let i = 0; i < candidates.length; i += 8) {
-      const infos = await Promise.all(
-        candidates.slice(i, i + 8).map((box) => infoOf(box).catch(() => undefined)),
+    for (let page = 1; page <= 100; page++) {
+      const { sandboxes, next } = parseSandboxPage(
+        await http.json({ method: "GET", path: "/", query: { ...filter, page, page_size: 100 } }),
       );
 
-      // Only sandboxes with the SDK's marker: the account's other sandboxes are never listed or reaped.
-      for (const found_ of infos) if (found_?.marked) found.push(found_.info);
+      for (const box of sandboxes) {
+        // Integrations' sandboxes (Amp Orbs, Claude sessions) are never the SDK's. Both platforms share
+        // the account's list; a provider sees only its own. A server without labels ignores the filter.
+        if (box.integration || box.platform !== platform || box.state === "creating") continue;
+
+        if (!matches(box.labels, wanted)) continue;
+        const info = infoOf(box);
+
+        if (info) found.push(info);
+      }
+
+      if (!next) break;
     }
 
     return found;
@@ -421,25 +445,18 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
   }
 
   async function setup(id: string, input: CreateInput) {
-    const metadata = JSON.stringify({
-      version: 1,
-      key: input.key ?? null,
-      labels: input.labels,
-      createdAt: Date.now(),
-    });
-
     const script = [
       "set -e",
       `mkdir -p ${sdkDir}`,
+      // Before the environment: whoever can read a secret's value can also learn that it is one.
+      "mkdir -p /tmp/.sandbox-sdk",
+      writeFileScript(secretNamesFile, JSON.stringify(input.secretNames ?? [])),
       writeFileScript(envFile, envScript(input.env ?? {})),
       platform === "darwin" ? darwinWorkspace : "mkdir -p /workspace",
       "[ -d /workspace ] && [ -w /workspace/ ]",
       "command -v python3 tar base64 curl > /dev/null",
-      // Before the marker: a client that finds the sandbox can always recover which values to redact.
-      "mkdir -p /tmp/.sandbox-sdk",
-      writeFileScript(secretNamesFile, JSON.stringify(input.secretNames ?? [])),
-      // Last: a sandbox without its marker is never found by key.
-      writeFileScript(metadataFile, metadata),
+      // Last: no other client finds the sandbox by key before this.
+      `: > ${readyFile}`,
     ].join("\n");
 
     // The script only writes the same files again, so a node that dropped mid-exec (`503
@@ -508,7 +525,15 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
         "unsupported",
       );
 
-    const body: CreateBody = { platform };
+    if (Object.hasOwn(input.labels, keyLabel))
+      throw fail(`the label ${keyLabel} is the SDK's own`, "invalid_argument");
+
+    const labels: Labels = { ...input.labels };
+
+    if (input.key !== undefined) labels[keyLabel] = input.key;
+    checkLabels(labels);
+
+    const body: CreateBody = { platform, labels };
     const lifetime = input.timeoutMs ?? options.timeoutMs;
 
     if (lifetime !== undefined) body.lifetime_seconds = lifetimeSeconds(lifetime);
@@ -534,13 +559,19 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
           provider: name,
           sandboxId: sandbox.id,
         });
+
+      // An older self-hosted server ignores labels, and its sandboxes could never be found or reaped.
+      if (!matches(sandbox.labels, labels))
+        throw fail("the server does not support sandbox labels. Update it", "unsupported", {
+          sandboxId: sandbox.id,
+        });
       await setup(sandbox.id, input);
 
       // macOS serves ports; on Linux `preview()` fails `unsupported` instead.
       if (platform === "darwin")
         for (const port of input.ports ?? []) await expose(sandbox.id, port);
     } catch (error) {
-      // A sandbox that is not set up is never found by key: end it on its own deadline.
+      // A sandbox that is not set up is no use to anyone: end it on its own deadline.
       await destroy(sandbox.id, createDeadline(30_000).signal).catch(() => {});
       throw error;
     }
@@ -1016,9 +1047,8 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     name,
     platform,
     keyMode: "best-effort",
-    readsMetadataOnlyWhenRunning: true,
     capabilities: new Set<TuistCapability>(["pause", "size"]),
-    // Setup writes the secret-names record before the marker, so the core leaves it alone.
+    // Setup writes the secret-names record before the sandbox can be found, so the core leaves it alone.
     recordsSecretNames: true,
     api,
     create,
@@ -1026,28 +1056,41 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
       const cached = known.get(key);
 
       if (cached !== undefined) {
-        let found: Awaited<ReturnType<typeof infoOf>>;
-
         try {
           const sandbox = await read(cached);
+          const info = infoOf(sandbox);
 
-          if (sandbox.platform === platform) found = await infoOf(sandbox).catch(() => undefined);
+          // This client saw it set up already, so a paused one is not woken to check.
+          if (info?.key === key && info.state !== "stopped" && sandbox.platform === platform)
+            return info;
         } catch (error) {
           // Deleted elsewhere: a cache miss. Any other failure is the caller's to see.
           if (!(error instanceof SandboxError && error.code === "not_found")) throw error;
         }
 
-        if (found?.info.key === key) return found.info;
         known.delete(key);
       }
 
-      const found = (await sdkSandboxes())
-        .filter((info) => info.key === key)
-        .sort((a, b) => a.createdAt - b.createdAt)[0];
+      const candidates = (await labelled({ [keyLabel]: key }))
+        .filter((info) => info.state !== "stopped")
+        .sort((a, b) => a.createdAt - b.createdAt);
 
-      if (found) known.set(key, found.id);
+      for (const info of candidates) {
+        try {
+          if (!(await isReady(info.id))) continue;
+        } catch (error) {
+          // Deleted meanwhile, or one this token may not enter. Any other failure is the caller's to
+          // see: skipping the sandbox that holds the key would create a second one.
+          if (error instanceof SandboxError && ["not_found", "auth"].includes(error.code)) continue;
+          throw error;
+        }
 
-      return found;
+        known.set(key, info.id);
+
+        return { ...info, state: "running" };
+      }
+
+      return undefined;
     },
     async connect(id) {
       const sandbox = await read(id);
@@ -1057,14 +1100,29 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
         throw fail(`the sandbox is a ${sandbox.platform} sandbox, not ${platform}`, "not_found", {
           sandboxId: id,
         });
-      const found = await infoOf(sandbox);
+      const info = infoOf(sandbox);
 
-      if (!found) throw fail("the sandbox is not available", "not_found", { sandboxId: id });
+      if (!info) throw fail("the sandbox is not available", "not_found", { sandboxId: id });
 
-      return found.info;
+      return info;
     },
     async list(labels) {
-      return (await sdkSandboxes()).filter((info) => matches(info, labels));
+      const infos = await labelled(labels);
+      const found: SandboxInfo[] = [];
+
+      // Eight checks at a time. A running sandbox still being set up, or one the token may not enter, is
+      // left out. A paused one is listed as it is, because the check would wake it.
+      for (let i = 0; i < infos.length; i += 8) {
+        const batch = infos.slice(i, i + 8);
+
+        const usable = await Promise.all(
+          batch.map((info) => info.state !== "running" || isReady(info.id).catch(() => false)),
+        );
+
+        found.push(...batch.filter((_info, index) => usable[index]));
+      }
+
+      return found;
     },
     async destroy(id) {
       for (const [key, value] of known) if (value === id) known.delete(key);

@@ -1,8 +1,9 @@
 /** Tuist's sandbox API answers, read defensively: every field the adapter relies on is checked. */
 import { SandboxError, type ErrorCode } from "../../errors.js";
 import type { FailedRequest, HttpFailure } from "../../http.js";
-import type { SandboxInfo } from "../../provider.js";
+import type { Labels, SandboxInfo } from "../../provider.js";
 import { isJsonObject, type JsonValue } from "../../shared/json.js";
+import { decodeLabels } from "../../shared/metadata.js";
 import { isNumber, isString } from "../../shared/narrow.js";
 
 export const provider = "tuist";
@@ -34,6 +35,8 @@ export interface TuistSandbox {
   /** Set when an integration (an Amp Orb, a Claude session, an agent environment) owns the sandbox. */
   integration: boolean;
   insertedAt: number;
+  /** What its creator set. Fixed after create, and out of the guest's reach. */
+  labels: Labels;
 }
 
 export interface TuistCommand {
@@ -63,6 +66,8 @@ export function parseSandbox(raw: JsonValue | undefined): TuistSandbox {
       (field) => raw[field] !== null && raw[field] !== undefined,
     ),
     insertedAt,
+    // Absent on a server from before labels.
+    labels: decodeLabels(raw.labels) ?? {},
   };
 }
 

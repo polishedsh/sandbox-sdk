@@ -88,7 +88,7 @@ function fake(routes: Record<string, Route>, options: TuistOptions = {}) {
 
 /** Routes for one running sandbox whose exec answers `stdout` for any command. */
 const setupRoutes = (id = "sbx-1") => ({
-  "POST /": () => json(sandbox(id), 201),
+  "POST /": (call: Call) => json(sandbox(id, { labels: call.body.labels ?? {} }), 201),
   "GET /": () => json({ sandboxes: [], pagination_metadata: { has_next_page: false } }),
   [`POST /${id}/exec`]: () => json({ exit_code: 0, stdout: "", stderr: "" }),
   [`DELETE /${id}`]: () => new Response(null, { status: 204 }),
@@ -100,7 +100,7 @@ const ndjson = (lines: JsonValue[]) =>
   });
 
 describe("create", () => {
-  test("sends Tuist's shape, platform and lifetime, then writes the marker", async () => {
+  test("sends Tuist's shape, platform and lifetime, then writes the environment", async () => {
     const { provider, calls } = fake(setupRoutes(), { platform: "darwin", xcodeVersion: "26.1.1" });
 
     await createSandbox(provider, {
@@ -124,22 +124,22 @@ describe("create", () => {
         memory_mb: 24576,
         lifetime_seconds: 600,
         xcode_version: "26.1.1",
+        labels: { team: "ios", "sandbox-sdk": "1", "sandbox-sdk-key": "k" },
       },
     });
     const setup = text(calls[2]?.body, "command");
 
     expect(setup).toContain("/etc/synthetic.conf");
 
-    // The marker and the environment travel base64-encoded, so quotes in values cannot break the script.
+    // The environment travels base64-encoded, so quotes in values cannot break the script.
     const encoded = [...setup.matchAll(/printf %s '([A-Za-z0-9+/=]+)'/g)].map((m) =>
       Buffer.from(m[1]!, "base64").toString(),
     );
 
-    expect(encoded).toContainEqual(expect.stringContaining(`"key":"k"`));
     expect(encoded).toContainEqual(`[ -n "\${FOO+x}" ] || export FOO='it'\\''s'`);
   });
 
-  test("records the secret names before the marker that lets other clients find the sandbox", async () => {
+  test("records the secret names before the secrets, and before other clients can find the sandbox", async () => {
     const { provider, calls } = fake(setupRoutes());
 
     await createSandbox(provider, { key: "k", secrets: { API_KEY: "s3cret-value" } });
@@ -147,14 +147,12 @@ describe("create", () => {
     const execs = calls.filter((call) => call.path === "/sbx-1/exec");
     const setup = text(execs[0]?.body, "command");
 
-    const encoded = [...setup.matchAll(/printf %s '([A-Za-z0-9+/=]+)'/g)].map((m) =>
-      Buffer.from(m[1]!, "base64").toString(),
-    );
+    const at = (content: string) => setup.indexOf(Buffer.from(content).toString("base64"));
+    const names = at('["API_KEY"]');
 
-    expect(encoded.indexOf('["API_KEY"]')).toBeGreaterThanOrEqual(0);
-    expect(encoded.indexOf('["API_KEY"]')).toBeLessThan(
-      encoded.findIndex((file) => file.includes(`"key":"k"`)),
-    );
+    expect(names).toBeGreaterThanOrEqual(0);
+    expect(names).toBeLessThan(setup.lastIndexOf('.sandbox-sdk"/env'));
+    expect(names).toBeLessThan(setup.indexOf('.sandbox-sdk"/ready'));
     expect(execs).toHaveLength(1);
   });
 
@@ -197,6 +195,29 @@ describe("create", () => {
 
     await expect(createSandbox(provider)).rejects.toMatchObject({ code: "unavailable" });
     expect(calls.map((call) => call.method)).toEqual(["POST"]);
+  });
+
+  test("a server that ignores labels fails unsupported, and its sandbox is deleted", async () => {
+    const { provider, calls } = fake({ ...setupRoutes(), "POST /": () => json(sandbox("sbx-1")) });
+
+    await expect(createSandbox(provider)).rejects.toMatchObject({ code: "unsupported" });
+    expect(calls.map((call) => call.method)).toEqual(["POST", "DELETE"]);
+  });
+
+  test("refuses keys and labels Tuist cannot hold before any request", async () => {
+    const { provider, calls } = fake(setupRoutes());
+
+    for (const options of [
+      { key: "k".repeat(256) },
+      { labels: { team: "x".repeat(256) } },
+      { labels: { "a b": "x" } },
+      { labels: Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`l${i}`, "x"])) },
+    ])
+      await expect(createSandbox(provider, options)).rejects.toMatchObject({ code: "unsupported" });
+    await expect(
+      createSandbox(provider, { labels: { "sandbox-sdk-key": "someone-else" } }),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
+    expect(calls).toEqual([]);
   });
 
   test("a failed setup deletes the sandbox", async () => {
@@ -296,38 +317,98 @@ describe("commands", () => {
 });
 
 describe("list and find", () => {
-  const marker = (key: string | null, labels: Record<string, string>) =>
-    JSON.stringify({ version: 1, key, labels, createdAt: 1 });
+  const labels = (key: string, more: JsonObject = {}) => ({
+    labels: { "sandbox-sdk": "1", "sandbox-sdk-key": key, ...more },
+  });
 
-  test("only running sandboxes with the SDK's marker, never integrations' or paused ones", async () => {
-    const markers = new Map([
-      ["a", marker("ka", { run: "x" })],
-      ["b", ""],
-      ["orb", marker("ko", { run: "x" })],
-    ]);
+  const page = (...sandboxes: JsonObject[]) =>
+    json({ sandboxes, pagination_metadata: { has_next_page: false } });
 
+  test("only sandboxes with the SDK's label, never integrations', and paused ones without waking them", async () => {
     const { provider, calls } = fake({
       "GET /": (_call, url) =>
         json({
           sandboxes:
             url.searchParams.get("page") === "1"
-              ? [sandbox("a"), sandbox("b"), sandbox("orb", { amp_orb_id: "T-1" })]
-              : [sandbox("paused", { state: "paused" })],
+              ? [
+                  sandbox("a", labels("ka", { run: "x" })),
+                  sandbox("other-run", labels("kb", { run: "y" })),
+                  sandbox("not-sdk", { labels: { run: "x" } }),
+                  sandbox("orb", { amp_orb_id: "T-1", ...labels("ko", { run: "x" }) }),
+                ]
+              : [sandbox("paused", { state: "paused", ...labels("kp", { run: "x" }) })],
           pagination_metadata: { has_next_page: url.searchParams.get("page") === "1" },
         }),
-      "POST /(a|b|orb|paused)/exec": (call) =>
-        json({
-          exit_code: 0,
-          stdout: markers.get(call.path.split("/")[1] ?? "") ?? "",
-          stderr: "",
-        }),
+      "POST /[a-z-]+/exec": () => json({ exit_code: 0, stdout: "ready\n", stderr: "" }),
     });
 
-    expect((await provider.list({ run: "x" })).map((info) => info.id)).toEqual(["a"]);
-    expect(await provider.find("ka")).toMatchObject({ id: "a", key: "ka", labels: { run: "x" } });
+    expect(await provider.list({ run: "x" })).toMatchObject([
+      { id: "a", key: "ka", labels: { run: "x", "sandbox-sdk": "1" }, state: "running" },
+      { id: "paused", key: "kp", state: "paused" },
+    ]);
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.path)).toEqual([
+      "/a/exec",
+    ]);
     expect(await provider.find("ko")).toBeUndefined();
-    // No command ever ran in the integration's or the paused sandbox.
-    expect(calls.filter((call) => /^\/(orb|paused)\//.test(call.path))).toEqual([]);
+  });
+
+  test("find takes the oldest sandbox with the key", async () => {
+    const { provider } = fake({
+      "GET /": () =>
+        page(
+          sandbox("new", { inserted_at: "2026-12-07T16:00:00Z", ...labels("k") }),
+          sandbox("old", { inserted_at: "2026-12-07T15:00:00Z", ...labels("k") }),
+        ),
+      "POST /(old|new)/exec": () => json({ exit_code: 0, stdout: "ready\n", stderr: "" }),
+    });
+
+    expect(await provider.find("k")).toMatchObject({ id: "old" });
+  });
+
+  test("a sandbox still being set up is neither listed nor found", async () => {
+    let ready = "";
+
+    const { provider } = fake({
+      "GET /": () => page(sandbox("a", labels("k"))),
+      "POST /a/exec": () => json({ exit_code: 0, stdout: ready, stderr: "" }),
+    });
+
+    expect(await provider.list({})).toEqual([]);
+    expect(await provider.find("k")).toBeUndefined();
+    ready = "ready\n";
+    expect(await provider.list({})).toMatchObject([{ id: "a" }]);
+    expect(await provider.find("k")).toMatchObject({ id: "a" });
+  });
+
+  test("a keyed create fails rather than make a second sandbox when the key's holder cannot answer", async () => {
+    const { provider, calls } = fake({
+      ...setupRoutes(),
+      "GET /": () => page(sandbox("a", { state: "paused", ...labels("k") })),
+      "POST /a/exec": () => json({ exit_code: 1, stdout: "", stderr: "" }),
+    });
+
+    await expect(createSandbox(provider, { key: "k" })).rejects.toMatchObject({ code: "provider" });
+    expect(calls.map((call) => `${call.method} ${call.path}`)).not.toContain("POST /");
+  });
+
+  test("a guest that rewrites its own files cannot take another sandbox's key", async () => {
+    const { tuistFake } = await import("./tuist-fake.js");
+    const server = await tuistFake();
+
+    try {
+      const attacker = await createSandbox(tuist(server.options), { key: "attacker" });
+      const victim = await createSandbox(tuist(server.options), { key: "victim" });
+      const forged = JSON.stringify({ version: 1, key: "victim", labels: { "sandbox-sdk": "1" } });
+
+      await attacker.run(`printf %s '${forged}' > "$HOME/.sandbox-sdk/metadata.json"`);
+      await victim.pause();
+
+      const found = await createSandbox(tuist(server.options), { key: "victim" });
+
+      expect(found.id).toBe(victim.id);
+    } finally {
+      await server.close();
+    }
   });
 });
 
@@ -342,49 +423,23 @@ describe("review fixes", () => {
   });
 
   test("a key held by the other platform's sandbox is not found, and connect refuses it", async () => {
-    const markerText = JSON.stringify({ version: 1, key: "k", labels: {}, createdAt: 0 });
+    const linux = sandbox("lin", { labels: { "sandbox-sdk": "1", "sandbox-sdk-key": "k" } });
 
     const { provider } = fake(
       {
         "GET /": () =>
           json({
-            sandboxes: [sandbox("lin", { platform: "linux" })],
+            sandboxes: [linux],
             pagination_metadata: { has_next_page: false },
           }),
-        "GET /lin": () => json(sandbox("lin", { platform: "linux" })),
-        "POST /lin/exec": () => json({ exit_code: 0, stdout: markerText, stderr: "" }),
+        "GET /lin": () => json(linux),
+        "POST /lin/exec": () => json({ exit_code: 0, stdout: "ready\n", stderr: "" }),
       },
       { platform: "darwin" },
     );
 
     expect(await provider.find("k")).toBeUndefined();
     await expect(provider.connect("lin")).rejects.toMatchObject({ code: "not_found" });
-  });
-
-  test("the guest marker's createdAt never picks which sandbox holds a key", async () => {
-    const markers = new Map([
-      ["old", JSON.stringify({ version: 1, key: "k", labels: {}, createdAt: 99e12 })],
-      ["forged", JSON.stringify({ version: 1, key: "k", labels: {}, createdAt: 0 })],
-    ]);
-
-    const { provider } = fake({
-      "GET /": () =>
-        json({
-          sandboxes: [
-            sandbox("forged", { inserted_at: "2026-12-07T16:00:00Z" }),
-            sandbox("old", { inserted_at: "2026-12-07T15:00:00Z" }),
-          ],
-          pagination_metadata: { has_next_page: false },
-        }),
-      "POST /(old|forged)/exec": (call) =>
-        json({
-          exit_code: 0,
-          stdout: markers.get(call.path.split("/")[1] ?? "") ?? "",
-          stderr: "",
-        }),
-    });
-
-    expect(await provider.find("k")).toMatchObject({ id: "old" });
   });
 
   test("a keyed sandbox deleted elsewhere is a cache miss, so a keyed create makes a new one", async () => {
