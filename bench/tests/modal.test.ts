@@ -122,6 +122,27 @@ it("never prices Modal from the guest's MemTotal: the default track is the minim
   });
   expect(reservationResources("modal", null, sized)).toEqual({ cpu: 4, memoryGiB: 8, diskGiB: 0 });
 
+  // The burst products make the size a limit over the minimum request, so they price like the
+  // default track, the minimum as a lower bound, and reserve the size, which usage never exceeds.
+  for (const product of ["burst", "burst+persistent"]) {
+    expect(pricedResources("modal", host, sized, product)).toEqual({
+      resources: { cpu: 0.125, memoryGiB: 0.125, diskGiB: 0 },
+      bound: "lower",
+    });
+    expect(reservationResources("modal", host, sized, product)).toEqual({
+      cpu: 4,
+      memoryGiB: 8,
+      diskGiB: 0,
+    });
+    expect(reservationResources("modal", host, null, product)).toEqual(
+      reservationResources("modal", host, null),
+    );
+  }
+
+  // Products that keep request = limit are priced exactly.
+  for (const product of ["box", "persistent", "vm", "persistent+vm"])
+    expect(pricedResources("modal", host, sized, product)?.bound).toBe("exact");
+
   // Other providers keep pricing what the guest reports.
   expect(pricedResources("e2b", host, null)).toEqual({
     resources: resources(host),
@@ -387,6 +408,23 @@ it("gives Modal sandboxes a hard lifetime covering a whole iteration, or the con
     onDestroy: expect.any(Function),
     createApp: expect.any(Function),
   });
+});
+
+it("gives Modal's Persistent Sandboxes no lifetime, which they refuse", async () => {
+  for (const product of ["persistent", "burst+persistent", "persistent+vm"])
+    expect(
+      lifetimeOptions("modal", parseV2(["--providers", "modal", "--product", `modal=${product}`])),
+    ).toEqual({});
+
+  expect(() =>
+    lifetimeOptions(
+      "modal",
+      parseV2(["--product", "modal=persistent", "--lifetime-ms", "modal=7200000"]),
+    ),
+  ).toThrow(/--lifetime-ms modal does not apply to --product modal=persistent/);
+  expect(
+    lifetimeOptions("modal", parseV2(["--providers", "modal", "--product", "modal=burst"])),
+  ).toEqual({ timeoutMs: 180_000 * 19 });
 });
 
 it("splits a Modal destroy row into the terminate request and the confirmed stop", async () => {

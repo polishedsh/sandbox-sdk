@@ -46,6 +46,7 @@ export function projectCosts(report: Pick<ReportV2, "config" | "providers" | "sa
         p.name,
         fp,
         p.requestedSize ?? report.config.size[p.name] ?? null,
+        p.product ?? report.config.product?.[p.name] ?? null,
       );
 
       const allocation = priced?.resources ?? null;

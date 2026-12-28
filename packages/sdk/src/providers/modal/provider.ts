@@ -25,6 +25,7 @@ import type {
 } from "./transport.js";
 
 export type ModalCapability =
+  | "pause"
   | "snapshot"
   | "snapshot-delete"
   | "templates"
@@ -84,6 +85,20 @@ export interface ModalOptions {
    * request of 0.125 CPU and 128 MiB, which bursts into spare host capacity. Pass this or `size`, not both.
    */
   resources?: ModalResources;
+  /**
+   * Make a `size` the sandbox's limit and request only Modal's minimum, 0.125 CPU and 128 MiB.
+   * Modal bills each second for the larger of the request and what the sandbox uses, so a sandbox
+   * that sits idle costs a fraction of a reserved one. Only the request is reserved: on a busy host
+   * the sandbox can get less than its size. Default: `false`, which reserves the whole size.
+   */
+  burst?: boolean;
+  /**
+   * Create Modal's Persistent Sandboxes (an early preview), which adds `pause` and `resume`. A pause
+   * saves the filesystem and stops the sandbox: files survive it, running processes do not. A command
+   * sent to a paused sandbox resumes it. Persistent Sandboxes take no `timeoutMs` or `idleTimeoutMs`,
+   * and their tags are fixed at creation. Needs `modal` 0.12.1 or later. Default: `false`.
+   */
+  persistent?: boolean;
   /** Hard lifetime for sandboxes created without `timeoutMs`, at most 24 hours. Default: Modal's 5 minutes. */
   timeoutMs?: number;
 }
@@ -146,13 +161,16 @@ function tagBytes(tags: Labels): number {
 function resources(
   size: CreateInput["size"],
   fallback: ModalResources | undefined,
+  burst: boolean,
 ): ModalResources {
   if (size === undefined) return fallback ?? {};
 
   if (fallback !== undefined)
     invalid("Pass size to createSandbox or resources to modal(), not both.");
 
-  if (size === "small" || size === "medium" || size === "large") return pinned(presets[size]);
+  const sized = burst ? bursting : pinned;
+
+  if (size === "small" || size === "medium" || size === "large") return sized(presets[size]);
 
   if (size.diskGb !== undefined)
     unsupported("Modal sets no disk size for a sandbox; leave diskGb unset");
@@ -163,11 +181,18 @@ function resources(
   if (!Number.isSafeInteger(size.memoryMb) || size.memoryMb < 128)
     unsupported("Modal needs memoryMb as a whole number of at least 128");
 
-  return pinned(size);
+  return sized(size);
 }
 
 function pinned({ cpu, memoryMb }: { cpu: number; memoryMb: number }): ModalResources {
   return { cpu, cpuLimit: cpu, memoryMiB: memoryMb, memoryLimitMiB: memoryMb };
+}
+
+// Modal's smallest request. Usage above it, up to the limit, is billed per second as it happens.
+const minimumRequest = { cpu: 0.125, memoryMiB: 128 } as const;
+
+function bursting({ cpu, memoryMb }: { cpu: number; memoryMb: number }): ModalResources {
+  return { ...minimumRequest, cpuLimit: cpu, memoryLimitMiB: memoryMb };
 }
 
 const ipv4 = /^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/;
@@ -362,7 +387,19 @@ export function createModalProvider<N extends NativeSandbox>(
   // process sees a termination only through the tag: if every tag write failed, its find() can
   // return the sandbox until Modal stops it.
   const terminating = new Set<string>();
+  // Destroys in flight. Concurrent destroys of one sandbox share one attempt: the first to confirm
+  // the stop detaches the native object the others hold, and modal 0.12.1 refuses calls on it.
+  const destroys = new Map<string, Promise<void>>();
   const appName = options.app ?? "sandbox-sdk";
+  const burst = options.burst ?? false;
+  const persistent = options.persistent ?? false;
+
+  if (burst && options.resources !== undefined)
+    invalid("Pass burst or resources to modal(), not both: resources sets the request itself.");
+
+  if (persistent && options.timeoutMs !== undefined)
+    invalid("Persistent Sandboxes take no timeoutMs. Leave timeoutMs unset with persistent.");
+
   const defaultLifetime = lifetime(options.timeoutMs);
   const destroyWaitMs = options.destroyWaitMs ?? defaultDestroyWaitMs;
   let client: Promise<ModalClientSlice<N>> | undefined;
@@ -566,6 +603,9 @@ export function createModalProvider<N extends NativeSandbox>(
     attempts = 1,
     wanted: () => boolean = () => true,
   ): Promise<boolean> {
+    // A Persistent Sandbox's tags are fixed at creation; only this process tracks its termination.
+    if (persistent) return false;
+
     for (let attempt = 0; attempt < attempts && wanted(); attempt++) {
       if (attempt) await delay(250 * attempt);
 
@@ -607,6 +647,121 @@ export function createModalProvider<N extends NativeSandbox>(
       await delay(Math.min(250, left));
     }
   }
+
+  const destroyOnce = (id: string) =>
+    safe(id, async () => {
+      const box = await get(id);
+      const started = Date.now();
+      // One deadline covers the terminate request and the confirmed stop.
+      const deadline = started + destroyWaitMs;
+      let settled = false;
+
+      const unconfirmed = (what: string) =>
+        new SandboxError(
+          `Sandbox termination was requested, but ${what} within ${destroyWaitMs} ms. It stays listed with state "stopped". Call destroy again to keep waiting.`,
+          { code: "timeout", provider: "modal", sandboxId: id, retryable: true },
+        );
+
+      // An earlier destroy whose outcome is still unknown (lost response, unconfirmed stop) may
+      // yet stop the sandbox, whatever Modal answers this time.
+      const earlier = terminating.has(id);
+      terminating.add(id);
+      // The mark is advisory and runs beside terminate, retried a few times so other processes
+      // see it; nothing below waits for it, so a stalled or failed tag write never holds destroy.
+      const marking = mark(box, true, 3, () => !settled);
+
+      let request: Bounded<void>;
+
+      try {
+        request = await within(box.terminate(), deadline - Date.now());
+      } catch (error) {
+        if (modalError(error).code === "not_found") {
+          settled = true;
+
+          // Modal answered that the sandbox is gone: its stop is confirmed by now.
+          try {
+            options.onDestroy?.({
+              sandboxId: id,
+              requestMs: null,
+              stoppedMs: Date.now() - started,
+            });
+          } catch {
+            // An observer failure is not a destroy failure.
+          }
+
+          return forget(id);
+        }
+
+        if (refused(decodeNative(error))) {
+          settled = true;
+
+          // A refusal of this request says nothing about an earlier one still unresolved.
+          if (earlier) throw error;
+
+          // Modal refused it: still running and not stopping. Drop the mark if it landed,
+          // within what is left of the deadline, so it stays an ordinary running sandbox.
+          terminating.delete(id);
+          const marked = await within(marking, deadline - Date.now());
+
+          if (marked.settled && marked.value) await within(mark(box, false), deadline - Date.now());
+          throw error;
+        }
+
+        // A transport failure: Modal may have accepted the request and lost the response. The
+        // sandbox stays tracked as terminating until a poll says it stopped.
+        let stopped = false;
+
+        try {
+          stopped = await stopsBy(box, deadline);
+        } catch {
+          // An unreadable state is no stop; the original failure is reported.
+        } finally {
+          settled = true;
+        }
+
+        if (!stopped) throw error;
+
+        try {
+          options.onDestroy?.({
+            sandboxId: id,
+            requestMs: null,
+            stoppedMs: Date.now() - started,
+          });
+        } catch {
+          // An observer failure is not a destroy failure.
+        }
+
+        return forget(id);
+      }
+
+      // The request may still land, so the sandbox stays tracked as terminating.
+      if (!request.settled) {
+        settled = true;
+        throw unconfirmed("Modal did not accept the request");
+      }
+
+      const requestMs = Date.now() - started;
+
+      // Modal sometimes takes ~30 s to stop a sandbox after terminate, and bills until it stops.
+      let stopped: boolean;
+
+      try {
+        stopped = await stopsBy(box, deadline);
+      } finally {
+        settled = true;
+      }
+
+      const stoppedMs = stopped ? Date.now() - started : null;
+
+      try {
+        options.onDestroy?.({ sandboxId: id, requestMs, stoppedMs });
+      } catch {
+        // An observer failure is not a destroy failure.
+      }
+
+      if (!stopped) throw unconfirmed("Modal still reports it running");
+      forget(id);
+    });
 
   function forget(id: string) {
     boxes.get(id)?.detach();
@@ -812,10 +967,36 @@ export function createModalProvider<N extends NativeSandbox>(
     }
   }
 
+  /** Pause and resume exist from `modal` 0.12.1 on. */
+  const persistentCall = (box: N, name: "experimentalPause" | "experimentalResume") => {
+    const call = box[name];
+
+    if (call === undefined) unsupported("Pausing a Persistent Sandbox needs modal 0.12.1 or later");
+
+    return call.bind(box);
+  };
+
+  // Modal reports a paused Persistent Sandbox as running, and a command resumes it, so listing
+  // and connecting report it running.
+  const pausing: Pick<Provider<N, ModalCapability>, "pause" | "resume"> = persistent
+    ? {
+        pause: (id) =>
+          safe(id, async () => {
+            // Wait until the session has stopped, so the pause is complete when this resolves.
+            await persistentCall(await get(id), "experimentalPause")({ wait: true });
+          }),
+        resume: (id) =>
+          safe(id, async () => {
+            await persistentCall(await get(id), "experimentalResume")();
+          }),
+      }
+    : {};
+
   const provider: Provider<N, ModalCapability> = {
     name: "modal",
     keyMode: "exact",
     capabilities: new Set<ModalCapability>([
+      ...(persistent ? (["pause"] as const) : []),
       "snapshot",
       "snapshot-delete",
       "templates",
@@ -823,6 +1004,7 @@ export function createModalProvider<N extends NativeSandbox>(
       "size",
     ]),
     native,
+    ...pausing,
     create: (input) =>
       safe(undefined, async () => {
         const tags: Labels = { ...input.labels, [createdTag]: String(Date.now()) };
@@ -839,8 +1021,17 @@ export function createModalProvider<N extends NativeSandbox>(
           unsupported("Modal allows 1024 bytes of tag names and values per sandbox, key included");
         const ports = [...new Set(input.ports)];
 
+        if (persistent && (input.timeoutMs !== undefined || input.idleTimeoutMs !== undefined))
+          unsupported(
+            "Persistent Sandboxes take no timeoutMs or idleTimeoutMs; Modal manages their sessions",
+          );
+
+        // A restore is tagged pending until its stale process records are cleared, except a
+        // Persistent Sandbox, whose tags can't change after creation.
+        const hidden = input.from !== undefined && !persistent;
+
         const params: SandboxCreateParams = {
-          ...resources(input.size, options.resources),
+          ...resources(input.size, options.resources, burst),
           ...networkParams(input.network),
           timeoutMs: lifetime(input.timeoutMs) ?? defaultLifetime,
           idleTimeoutMs:
@@ -852,8 +1043,10 @@ export function createModalProvider<N extends NativeSandbox>(
           runtime: options.runtime,
           name: input.key === undefined ? undefined : keyName(input.key),
           // A restore stays hidden from list() and find() until stale process records are cleared.
-          tags: input.from === undefined ? tags : { ...tags, [sdkTag]: "pending" },
+          tags: hidden ? { ...tags, [sdkTag]: "pending" } : tags,
         };
+
+        if (persistent) params.experimentalPersistent = true;
 
         const modal = await sdk();
 
@@ -887,7 +1080,8 @@ export function createModalProvider<N extends NativeSandbox>(
         try {
           if ((await shell(box, invalidate)) !== 0)
             throw new Error("Could not invalidate restored processes");
-          await box.setTags(tags);
+
+          if (hidden) await box.setTags(tags);
 
           return info(box.sandboxId, tags);
         } catch (error) {
@@ -947,121 +1141,15 @@ export function createModalProvider<N extends NativeSandbox>(
             item !== undefined && Object.entries(filter).every(([k, v]) => item.labels[k] === v),
         );
       }),
-    destroy: (id) =>
-      safe(id, async () => {
-        const box = await get(id);
-        const started = Date.now();
-        // One deadline covers the terminate request and the confirmed stop.
-        const deadline = started + destroyWaitMs;
-        let settled = false;
+    destroy: (id) => {
+      const inFlight = destroys.get(id);
 
-        const unconfirmed = (what: string) =>
-          new SandboxError(
-            `Sandbox termination was requested, but ${what} within ${destroyWaitMs} ms. It stays listed with state "stopped". Call destroy again to keep waiting.`,
-            { code: "timeout", provider: "modal", sandboxId: id, retryable: true },
-          );
+      if (inFlight) return inFlight;
+      const attempt = destroyOnce(id).finally(() => destroys.delete(id));
+      destroys.set(id, attempt);
 
-        // An earlier destroy whose outcome is still unknown (lost response, unconfirmed stop) may
-        // yet stop the sandbox, whatever Modal answers this time.
-        const earlier = terminating.has(id);
-        terminating.add(id);
-        // The mark is advisory and runs beside terminate, retried a few times so other processes
-        // see it; nothing below waits for it, so a stalled or failed tag write never holds destroy.
-        const marking = mark(box, true, 3, () => !settled);
-
-        let request: Bounded<void>;
-
-        try {
-          request = await within(box.terminate(), deadline - Date.now());
-        } catch (error) {
-          if (modalError(error).code === "not_found") {
-            settled = true;
-
-            // Modal answered that the sandbox is gone: its stop is confirmed by now.
-            try {
-              options.onDestroy?.({
-                sandboxId: id,
-                requestMs: null,
-                stoppedMs: Date.now() - started,
-              });
-            } catch {
-              // An observer failure is not a destroy failure.
-            }
-
-            return forget(id);
-          }
-
-          if (refused(decodeNative(error))) {
-            settled = true;
-
-            // A refusal of this request says nothing about an earlier one still unresolved.
-            if (earlier) throw error;
-
-            // Modal refused it: still running and not stopping. Drop the mark if it landed,
-            // within what is left of the deadline, so it stays an ordinary running sandbox.
-            terminating.delete(id);
-            const marked = await within(marking, deadline - Date.now());
-
-            if (marked.settled && marked.value)
-              await within(mark(box, false), deadline - Date.now());
-            throw error;
-          }
-
-          // A transport failure: Modal may have accepted the request and lost the response. The
-          // sandbox stays tracked as terminating until a poll says it stopped.
-          let stopped = false;
-
-          try {
-            stopped = await stopsBy(box, deadline);
-          } catch {
-            // An unreadable state is no stop; the original failure is reported.
-          } finally {
-            settled = true;
-          }
-
-          if (!stopped) throw error;
-
-          try {
-            options.onDestroy?.({
-              sandboxId: id,
-              requestMs: null,
-              stoppedMs: Date.now() - started,
-            });
-          } catch {
-            // An observer failure is not a destroy failure.
-          }
-
-          return forget(id);
-        }
-
-        // The request may still land, so the sandbox stays tracked as terminating.
-        if (!request.settled) {
-          settled = true;
-          throw unconfirmed("Modal did not accept the request");
-        }
-
-        const requestMs = Date.now() - started;
-
-        // Modal sometimes takes ~30 s to stop a sandbox after terminate, and bills until it stops.
-        let stopped: boolean;
-
-        try {
-          stopped = await stopsBy(box, deadline);
-        } finally {
-          settled = true;
-        }
-
-        const stoppedMs = stopped ? Date.now() - started : null;
-
-        try {
-          options.onDestroy?.({ sandboxId: id, requestMs, stoppedMs });
-        } catch {
-          // An observer failure is not a destroy failure.
-        }
-
-        if (!stopped) throw unconfirmed("Modal still reports it running");
-        forget(id);
-      }),
+      return attempt;
+    },
     exec: (id, input) =>
       safe(id, async () => {
         if (input.signal?.aborted) return { exitCode: null, timedOut: true };

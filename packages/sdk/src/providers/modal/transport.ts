@@ -47,6 +47,10 @@ export interface NativeSandbox {
   detach(): void;
   tunnels(timeoutMs?: number): Promise<Record<number, Pick<Tunnel, "url">>>;
   snapshotFilesystem(params?: SandboxSnapshotFilesystemParams): Promise<NativeImage>;
+  /** Persistent Sandboxes only; `modal` 0.12.1 and later. */
+  experimentalPause?(params?: { wait?: boolean }): Promise<void>;
+  /** Persistent Sandboxes only; `modal` 0.12.1 and later. */
+  experimentalResume?(): Promise<void>;
 }
 
 /** The `ModalClient` services the adapter uses. */

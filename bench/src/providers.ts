@@ -1,6 +1,6 @@
 import type { Provider } from "@opencoredev/sandbox-sdk/provider";
 import { z } from "zod";
-import type { ConfigV2 } from "./v2-config.js";
+import { products, type ConfigV2 } from "./v2-config.js";
 import { lifetimeOptions } from "./lifetime.js";
 import { createAppByLabel } from "./modal-apps.js";
 import { bindConnection } from "./connections.js";
@@ -53,7 +53,23 @@ export function productOptions(name: string, product: string | undefined) {
   if (product === undefined || product === "box") return {};
 
   if (name === "upstash" && product === "ephemeral") return { ephemeral: true };
+
+  if (name === "modal" && products.modal?.includes(product)) return modalProduct(product);
   throw new Error(`${name} has no ${product} product`);
+}
+
+/** The Modal adapter options a product names: its `+`-joined parts. */
+function modalProduct(product: string): FactoryOptions {
+  const parts = new Set(product.split("+"));
+  const options: FactoryOptions = {};
+
+  if (parts.has("burst")) options.burst = true;
+
+  if (parts.has("persistent")) options.persistent = true;
+
+  if (parts.has("vm")) options.runtime = "vm";
+
+  return options;
 }
 
 export interface ReadyProvider {

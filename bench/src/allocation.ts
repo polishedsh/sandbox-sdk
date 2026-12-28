@@ -137,19 +137,24 @@ export function requestedSize(provider: string, size: Size): Compute {
 export function requestBilledCompute(
   provider: string,
   size: Size | null,
+  product: string | null = null,
 ): { compute: { cpu: number; memoryGiB: number }; bound: "exact" | "lower" } | null {
   const billed = pricing[provider]?.requestBilled;
 
   if (!billed) return null;
 
-  return size === null
-    ? { compute: { ...billed.minimum }, bound: billed.defaultBound }
-    : { compute: requestedSize(provider, size), bound: "exact" };
+  if (size === null) return { compute: { ...billed.minimum }, bound: billed.defaultBound };
+
+  // A bursting product makes the size a limit and requests the minimum, so usage above it is billed too.
+  if (product !== null && billed.burstingProducts?.includes(product))
+    return { compute: { ...billed.minimum }, bound: "lower" };
+
+  return { compute: requestedSize(provider, size), bound: "exact" };
 }
 
 type AllocationRow = Pick<
   Sample,
-  "provider" | "scenario" | "fingerprint" | "requestedSize" | "template"
+  "provider" | "scenario" | "fingerprint" | "requestedSize" | "template" | "product"
 >;
 
 /** Price explicit requests only after every observed allocation agrees with them. */
@@ -157,7 +162,7 @@ export function allocationEvidence(samples: readonly AllocationRow[], provider: 
   const rows = samples.filter((s) => s.provider === provider);
   const first = rows[0];
   const size = first?.requestedSize ?? null;
-  const requested = { size, template: first?.template ?? null };
+  const requested = { size, template: first?.template ?? null, product: first?.product ?? null };
   const provisioned = size === null ? provisionedAllocation(provider, requested.template) : null;
 
   const requestedCompute =
@@ -213,7 +218,7 @@ export function allocationEvidence(samples: readonly AllocationRow[], provider: 
   const memoryGiB = distribution(observed.map((r) => r.memoryGiB)).p50;
   const measuredCompute = cpu === undefined || memoryGiB === null ? null : { cpu, memoryGiB };
 
-  const billed = requestBilledCompute(provider, size);
+  const billed = requestBilledCompute(provider, size, requested.product);
 
   // Request-billed providers price the request whatever the guest shows: Modal's default guest
   // shows the host's memory, which differs between a source and its restore. Guest mismatches stay

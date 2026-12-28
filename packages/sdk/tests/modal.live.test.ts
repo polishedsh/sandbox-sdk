@@ -24,6 +24,19 @@ describe.skipIf(!credentials)("Modal live (billable)", { timeout: 180_000 }, () 
   runConformance(() => liveProvider(), { live: true, ports: [3000], snapshotExpiry: "honored" });
 });
 
+// Persistent Sandboxes take no lifetime, so these run without the 10-minute bound above.
+describe.skipIf(!credentials)(
+  "Modal live Persistent Sandboxes (billable)",
+  { timeout: 180_000 },
+  () => {
+    runConformance(() => liveProvider({ persistent: true, timeoutMs: undefined }), {
+      live: true,
+      ports: [3000],
+      snapshotExpiry: "honored",
+    });
+  },
+);
+
 describe.skipIf(!credentials)("Modal live options", { timeout: 300_000 }, () => {
   test("same-spec size shows 4 CPUs and 8 GiB and runs 4 threads of parallel throughput", async () => {
     const box = await createSandbox(liveProvider(), { size: { cpu: 4, memoryMb: 8192 } });
@@ -52,6 +65,35 @@ describe.skipIf(!credentials)("Modal live options", { timeout: 300_000 }, () => 
       const parallel = Math.min(await wall(4), await wall(4));
       // Effective threads: four copies finishing in about one copy's time means four full CPUs.
       expect((4 * single) / parallel).toBeGreaterThan(3.4);
+    } finally {
+      await box.destroy();
+    }
+  });
+
+  test("burst keeps the guest's 4 CPUs and 8 GiB over Modal's minimum request", async () => {
+    const box = await createSandbox(liveProvider({ burst: true }), {
+      size: { cpu: 4, memoryMb: 8192 },
+    });
+
+    try {
+      const probe = await box.run("nproc; awk '/MemTotal/{print $2}' /proc/meminfo");
+      expect(probe.stdout.trim().split("\n")).toEqual(["4", String(8192 * 1024)]);
+    } finally {
+      await box.destroy();
+    }
+  });
+
+  test("a Persistent Sandbox pauses and resumes under one ID, keeping files and ending processes", async () => {
+    const box = await createSandbox(liveProvider({ persistent: true, timeoutMs: undefined }));
+
+    try {
+      await box.files.write("/workspace/kept.txt", "kept");
+      await box.run("setsid nohup sleep 600 >/dev/null 2>&1 &");
+      expect((await box.run("pgrep -c sleep || true")).stdout.trim()).toBe("1");
+      await box.pause();
+      await box.resume();
+      expect(await box.files.read("/workspace/kept.txt")).toBe("kept");
+      expect((await box.run("pgrep -c sleep || true")).stdout.trim()).toBe("0");
     } finally {
       await box.destroy();
     }

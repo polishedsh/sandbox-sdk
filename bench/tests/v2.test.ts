@@ -257,4 +257,34 @@ it("maps --product to native factory options and rejects unknown products", asyn
     );
     expect(seen).toEqual([expected]);
   }
+
+  // Modal's products are `+`-joined adapter options: bursting, Persistent Sandboxes, the VM runtime.
+  expect(() => parseV2(["--product", "modal=gpu"])).toThrow(/modal has no gpu product/);
+  expect(() => parseV2(["--product", "modal=vm+burst"])).toThrow(/modal has no vm\+burst product/);
+
+  for (const [product, expected] of [
+    ["box", {}],
+    ["burst", { burst: true }],
+    ["persistent", { persistent: true }],
+    ["burst+persistent", { burst: true, persistent: true }],
+    ["vm", { runtime: "vm" }],
+    ["persistent+vm", { persistent: true, runtime: "vm" }],
+  ] as const) {
+    const seen: FactoryOptions[] = [];
+    await loadProvider(
+      "modal",
+      { MODAL_TOKEN_ID: "id", MODAL_TOKEN_SECRET: "secret" },
+      async () => ({
+        modal: (options: FactoryOptions) => {
+          seen.push(options);
+
+          return { ...memory(), name: "modal" };
+        },
+      }),
+      parseV2(["--providers", "modal", "--product", `modal=${product}`]),
+    );
+    expect(seen[0]).toMatchObject(expected);
+    // Persistent Sandboxes take no lifetime; every other product keeps the bench's.
+    expect("timeoutMs" in (seen[0] ?? {})).toBe(!product.includes("persistent"));
+  }
 });

@@ -1,4 +1,4 @@
-import { requestBilledCompute } from "./allocation.js";
+import { requestBilledCompute, requestedSize } from "./allocation.js";
 import { resources, type Fingerprint } from "./fingerprint.js";
 import { fallbackResources, pricing, type Resources } from "./pricing.js";
 import type { Size } from "./v2-config.js";
@@ -18,9 +18,10 @@ export function pricedResources(
   provider: string,
   fp: Fingerprint | null,
   size: Size | null,
+  product: string | null = null,
 ): PricedResources | null {
   const price = pricing[provider];
-  const billed = requestBilledCompute(provider, size);
+  const billed = requestBilledCompute(provider, size, product);
 
   // Disk is not billed separately by request-billed providers (Modal; Buddy bills used disk as
   // storage, outside the estimate).
@@ -33,18 +34,27 @@ export function pricedResources(
 
 /**
  * Resources the admission guard reserves for one iteration. A request-billed default can burst
- * above its request, so it reserves the conservative fallback rather than the lower bound.
+ * above its request, so it reserves the conservative fallback rather than the lower bound. A
+ * bursting product's size is its limit, which usage never bills above, so it reserves the size.
  */
 export function reservationResources(
   provider: string,
   fp: Fingerprint | null,
   size: Size | null,
+  product: string | null = null,
 ): Resources {
   // Unchanged for every other provider: the guest's view, else the conservative fallback.
   if (!pricing[provider]?.requestBilled) return fp ? resources(fp) : fallbackResources;
-  const priced = pricedResources(provider, fp, size);
+  const priced = pricedResources(provider, fp, size, product);
 
-  if (!priced || priced.bound === "lower") return { ...fallbackResources, diskGiB: 0 };
+  if (!priced || priced.bound === "lower") {
+    const bursting = pricing[provider]?.requestBilled?.burstingProducts ?? [];
+
+    if (size !== null && product !== null && bursting.includes(product))
+      return { ...requestedSize(provider, size), diskGiB: 0 };
+
+    return { ...fallbackResources, diskGiB: 0 };
+  }
 
   return priced.resources;
 }

@@ -19,6 +19,13 @@ const provider = (options: ModalOptions = {}) => createModalProvider(mock.load, 
 
 runConformance(() => provider(), { live: true, ports: [3000], snapshotExpiry: "honored" });
 
+// Persistent Sandboxes add pause and resume, and keep their tags from creation.
+runConformance(() => provider({ persistent: true }), {
+  live: true,
+  ports: [3000],
+  snapshotExpiry: "honored",
+});
+
 describe("Modal adapter", { timeout: 30_000 }, () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -41,6 +48,128 @@ describe("Modal adapter", { timeout: 30_000 }, () => {
     const custom = await createSandbox(provider(), { size: { cpu: 0.5, memoryMb: 1024 } });
     await custom.destroy();
     expect(mock.creates.at(-1)).toMatchObject({ cpu: 0.5, cpuLimit: 0.5, memoryMiB: 1024 });
+  });
+
+  test("burst makes a size the limit and requests Modal's minimum", async () => {
+    const adapter = provider({ burst: true });
+    const box = await createSandbox(adapter, { size: "large" });
+    await box.destroy();
+    expect(mock.creates.at(-1)).toMatchObject({
+      cpu: 0.125,
+      cpuLimit: 4,
+      memoryMiB: 128,
+      memoryLimitMiB: 8192,
+    });
+
+    const custom = await createSandbox(adapter, { size: { cpu: 2, memoryMb: 3072 } });
+    await custom.destroy();
+    expect(mock.creates.at(-1)).toMatchObject({
+      cpu: 0.125,
+      cpuLimit: 2,
+      memoryMiB: 128,
+      memoryLimitMiB: 3072,
+    });
+
+    // Without a size, Modal's default request already bursts, with no limit.
+    const plain = await createSandbox(adapter);
+    await plain.destroy();
+    expect(mock.creates.at(-1)).not.toHaveProperty("cpu");
+    expect(mock.creates.at(-1)).not.toHaveProperty("cpuLimit");
+
+    // A burst size still fails closed on what Modal can't enforce.
+    await expect(
+      createSandbox(adapter, { size: { cpu: 0.1, memoryMb: 2048 } }),
+    ).rejects.toMatchObject({ code: "unsupported" });
+    expect(() => provider({ burst: true, resources: { cpu: 1 } })).toThrow(
+      /Pass burst or resources/,
+    );
+  });
+
+  test("persistent creates Persistent Sandboxes, which pause and resume and keep their files", async () => {
+    expect(provider().capabilities.has("pause")).toBe(false);
+    expect(provider().pause).toBeUndefined();
+    const adapter = provider({ persistent: true });
+    expect(adapter.capabilities.has("pause")).toBe(true);
+
+    const box = await createSandbox(adapter, { size: "small", labels: { suite: "persistent" } });
+
+    try {
+      const params = mock.creates.at(-1);
+      expect(params).toMatchObject({
+        experimentalPersistent: true,
+        cpu: 1,
+        tags: { suite: "persistent", "sandbox-sdk": "1" },
+      });
+      expect(params?.timeoutMs).toBeUndefined();
+      expect(params?.idleTimeoutMs).toBeUndefined();
+      await box.files.write("/workspace/kept.txt", "kept");
+      await box.pause();
+      // Modal reports a paused Persistent Sandbox as running, so the adapter does too.
+      expect((await adapter.connect(box.id)).state).toBe("running");
+      await box.resume();
+      const native = mock.sandboxes.get(box.id);
+      expect(native?.pauseCalls).toEqual([{ wait: true }]);
+      expect(native?.resumeCalls).toBe(1);
+      expect(await box.files.read("/workspace/kept.txt")).toBe("kept");
+      expect((await box.run("echo ok")).stdout).toBe("ok\n");
+    } finally {
+      await box.destroy();
+    }
+
+    expect(mock.sandboxes.get(box.id)?.exit).not.toBeNull();
+  });
+
+  test("concurrent destroys of one Persistent Sandbox share one terminate", async () => {
+    const adapter = provider({ persistent: true });
+    const key = `concurrent-${crypto.randomUUID()}`;
+    const first = await createSandbox(adapter, { key });
+    const second = await createSandbox(adapter, { key });
+    const third = await connectSandbox(adapter, first.id);
+    const native = mock.sandboxes.get(first.id)!;
+    // Modal reports the stop a little after terminate, so every destroy is still polling.
+    native.stopDelayMs = 400;
+
+    // The first to confirm the stop detaches the shared object; the others must not use it after.
+    await Promise.all([first, second, third].map((box) => box.destroy()));
+
+    expect(native.terminateCalls).toBe(1);
+    expect(native.exit).not.toBeNull();
+    // Later destroys find it stopped.
+    await expect(first.destroy()).resolves.toBeUndefined();
+  });
+
+  test("persistent refuses lifetimes and restores with its final tags at creation", async () => {
+    expect(() => provider({ persistent: true, timeoutMs: 60_000 })).toThrow(
+      /Persistent Sandboxes take no timeoutMs/,
+    );
+    const adapter = provider({ persistent: true });
+
+    for (const lifetime of [{ timeoutMs: 60_000 }, { idleTimeoutMs: 60_000 }])
+      await expect(createSandbox(adapter, lifetime)).rejects.toMatchObject({
+        code: "unsupported",
+      });
+
+    const labels = { suite: `restore-${crypto.randomUUID().slice(0, 8)}` };
+    const source = await createSandbox(adapter, { labels });
+
+    try {
+      await source.files.write("/workspace/a.txt", "a");
+      const { id } = await source.snapshot();
+      const copy = await createSandbox(adapter, { from: id, labels });
+
+      try {
+        // Tags of a Persistent Sandbox are fixed at creation, so a restore is never tagged pending.
+        expect(mock.creates.at(-1)?.tags).toMatchObject({ ...labels, "sandbox-sdk": "1" });
+        expect(await copy.files.read("/workspace/a.txt")).toBe("a");
+        expect((await listSandboxes(adapter, { labels })).map((s) => s.id).sort()).toEqual(
+          [source.id, copy.id].sort(),
+        );
+      } finally {
+        await copy.destroy();
+      }
+    } finally {
+      await source.destroy();
+    }
   });
 
   test("fails closed on disk, tiny sizes, size plus resources, long lifetimes and tag overflow", async () => {

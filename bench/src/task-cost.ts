@@ -168,7 +168,13 @@ function modalEstimate(report: PublicationReport, lifetimes: readonly Lifetime[]
 
   // Guest-view caveats (host memory on the default track) do not change the request Modal bills.
   if (allocation.pricingAllocation === null) return null;
-  const priced = pricedResources("modal", null, allocation.requested.size);
+
+  const priced = pricedResources(
+    "modal",
+    null,
+    allocation.requested.size,
+    allocation.requested.product,
+  );
 
   if (!priced) return null;
 
@@ -190,7 +196,7 @@ function modalEstimate(report: PublicationReport, lifetimes: readonly Lifetime[]
   return {
     usd: median(known),
     kind: "estimate",
-    source: `${pricing.modal?.source ?? "Modal list price"}: requested resources × sandbox lifetime × source-run region multiplier${priced.bound === "lower" ? "; lower bound (default-track burst usage is billed but not counted)" : ""}`,
+    source: `${pricing.modal?.source ?? "Modal list price"}: requested resources × sandbox lifetime × source-run region multiplier${priced.bound === "lower" ? "; lower bound (burst usage above the request is billed but not counted)" : ""}`,
     confidence: "low",
     n: known.length,
     settled: true,

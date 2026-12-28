@@ -1,6 +1,7 @@
 /** Faithful slice of the Modal SDK backed by real local Linux commands, not a shell parser.
- * Unique running names, tag filters, filesystem errors by class name, filesystem snapshots and
- * tunnels are modeled here. No Modal requests or credentials are used.
+ * Unique running names, tag filters, filesystem errors by class name, filesystem snapshots,
+ * tunnels and Persistent Sandboxes (fixed tags, pause and resume) are modeled here. No Modal
+ * requests or credentials are used.
  */
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
@@ -122,6 +123,8 @@ export async function modalMock() {
     stall: Partial<Record<"setTags" | "poll" | "terminate", boolean>> = {};
     stdinFailure?: { on: "write" | "close"; error: Error; afterExit?: boolean };
     terminateCalls = 0;
+    pauseCalls: ({ wait?: boolean } | undefined)[] = [];
+    resumeCalls = 0;
     constructor(
       readonly directory: string,
       readonly params: SandboxCreateParams,
@@ -295,11 +298,39 @@ export async function modalMock() {
         throw failure;
       }
 
+      // modal 0.12.1 refuses this in the client, before any request.
+      if (this.params.experimentalPersistent)
+        throw modalFailure(
+          "InvalidError",
+          "The tags of a persistent Sandbox can't be changed; pass them to `sandboxes.create` instead.",
+        );
       this.alive();
       this.tags = { ...tags };
     }
+    persistentOnly(method: string) {
+      if (!this.params.experimentalPersistent)
+        throw modalFailure("InvalidError", `${method} is only supported for persistent Sandboxes`);
+      this.alive();
+    }
+    /** A pause saves the filesystem and stops the session: every process ends. */
+    async experimentalPause(params?: { wait?: boolean }) {
+      this.persistentOnly("experimentalPause");
+      this.pauseCalls.push(params);
+      await this.killAll();
+    }
+    async experimentalResume() {
+      this.persistentOnly("experimentalResume");
+      this.resumeCalls++;
+    }
     async poll() {
       if (this.stall.poll) return new Promise<number | null>(() => {});
+
+      // modal 0.12.1: a detached Persistent Sandbox object refuses every call, poll included.
+      if (this.detached && this.params.experimentalPersistent)
+        throw modalFailure(
+          "ClientClosedError",
+          "Unable to perform operation on a detached sandbox",
+        );
 
       return this.exit;
     }
@@ -423,6 +454,16 @@ export async function modalMock() {
 
         if (Object.keys(params.tags ?? {}).length > 10)
           throw modalFailure("InvalidError", "sandboxes have a limit of 10 tags");
+
+        // modal 0.12.1 refuses these in the client for a Persistent Sandbox.
+        if (
+          params.experimentalPersistent &&
+          (params.timeoutMs !== undefined || params.idleTimeoutMs !== undefined)
+        )
+          throw modalFailure(
+            "InvalidError",
+            "Persistent Sandboxes manage their own session timeouts and don't support `timeoutMs` or `idleTimeoutMs`.",
+          );
         creates.push(params);
         const directory = join(root, crypto.randomUUID());
         const box = new MockSandbox(directory, params);
@@ -466,7 +507,12 @@ export async function modalMock() {
       async fromId(sandboxId) {
         const box = sandboxes.get(sandboxId);
 
-        if (box) return box;
+        // Modal returns a new, attached object; this mock shares one per sandbox.
+        if (box) {
+          box.detached = false;
+
+          return box;
+        }
 
         // Like Modal, fromId makes no request; the first call on it fails.
         const ghost = new MockSandbox(join(root, "missing"), {});
