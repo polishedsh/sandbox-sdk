@@ -25,12 +25,14 @@ import type {
 } from "./transport.js";
 
 export type ModalCapability =
-  | "pause"
   | "snapshot"
   | "snapshot-delete"
   | "templates"
   | "network-policy"
   | "size";
+
+/** With `persistent: true`, Persistent Sandboxes also pause and resume. */
+export type ModalPersistentCapability = ModalCapability | "pause";
 
 /** Modal's own CPU and memory requests and limits. CPU is in Modal's `cpu` units (one unit runs one thread). */
 export type ModalResources = Pick<
@@ -136,6 +138,16 @@ const presets = {
 
 // A filesystem snapshot keeps process records but not the processes. Mark live ones failed.
 const invalidate = `for d in /tmp/.sandbox-sdk/procs/*; do [ -f "$d/spec.json" ] && [ ! -f "$d/exit" ] && printf 137 > "$d/exit"; done; rm -rf /tmp/.sandbox-sdk/runs; true`;
+
+/**
+ * A Persistent Sandbox's command. Modal runs it at the start of every session: the first, each
+ * resume (explicit, or a command that wakes it) and a restore. A new session has none of the last
+ * one's processes, so it marks their records ended, then records its boot ID as cleaned.
+ */
+const sessionStart = `${invalidate}; mkdir -p /tmp/.sandbox-sdk && cat /proc/sys/kernel/random/boot_id > /tmp/.sandbox-sdk/session; while :; do sleep 86400; done`;
+
+/** Exits 0 once this session's command has cleaned its records; 1 after about 30 s. */
+const sessionReady = `i=0; until [ "$(cat /tmp/.sandbox-sdk/session 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id)" ]; do i=$((i+1)); [ "$i" -ge 300 ] && exit 1; sleep 0.1; done`;
 
 // The first stderr line of every command is the adapter's: the process group ID, or a cwd failure.
 const pidMarker = "__sandbox_sdk_pgid__=";
@@ -359,7 +371,10 @@ export interface ModalPendingSandbox {
 }
 
 /** The Modal adapter: a {@link Provider} plus Modal-only helpers. */
-export type ModalAdapter<N extends NativeSandbox> = Provider<N, ModalCapability> & {
+export type ModalAdapter<
+  N extends NativeSandbox,
+  C extends ModalPersistentCapability = ModalCapability,
+> = Provider<N, C> & {
   /**
    * Look up (or create) an App ahead of time, so a later create that uses it pays no App lookup,
    * and so `list()` scans it. After a restart, call it for every App sandboxes may be in.
@@ -375,8 +390,21 @@ export type ModalAdapter<N extends NativeSandbox> = Provider<N, ModalCapability>
 
 export function createModalProvider<N extends NativeSandbox>(
   load: () => Promise<ModalClientSlice<N>>,
+  options: ModalOptions & { persistent: true },
+): ModalAdapter<N, ModalPersistentCapability>;
+export function createModalProvider<N extends NativeSandbox>(
+  load: () => Promise<ModalClientSlice<N>>,
+  options?: ModalOptions & { persistent?: false },
+): ModalAdapter<N>;
+/** Persistence decided at run time: `capabilities` says whether it pauses. */
+export function createModalProvider<N extends NativeSandbox>(
+  load: () => Promise<ModalClientSlice<N>>,
+  options: ModalOptions,
+): ModalAdapter<N, ModalPersistentCapability>;
+export function createModalProvider<N extends NativeSandbox>(
+  load: () => Promise<ModalClientSlice<N>>,
   options: ModalOptions = {},
-): ModalAdapter<N> {
+): ModalAdapter<N, ModalPersistentCapability> {
   const boxes = new Map<string, N>();
   // Ports declared at creation by this provider instance; a connected sandbox's come from Modal.
   const declared = new Map<string, ReadonlySet<number>>();
@@ -390,6 +418,9 @@ export function createModalProvider<N extends NativeSandbox>(
   // Destroys in flight. Concurrent destroys of one sandbox share one attempt: the first to confirm
   // the stop detaches the native object the others hold, and modal 0.12.1 refuses calls on it.
   const destroys = new Map<string, Promise<void>>();
+  // Completed pauses per sandbox. A pause ends every process, so a command's late cleanup skips its
+  // kill, whose new command would wake the sandbox again.
+  const pauses = new Map<string, number>();
   const appName = options.app ?? "sandbox-sdk";
   const burst = options.burst ?? false;
   const persistent = options.persistent ?? false;
@@ -763,9 +794,43 @@ export function createModalProvider<N extends NativeSandbox>(
       forget(id);
     });
 
+  /**
+   * After a failed create of an unkeyed Persistent Sandbox, the one Modal made anyway (a lost
+   * response, or a failure after allocation), found by the name the create gave it and its creation
+   * tag; `undefined` when Modal made none.
+   */
+  async function adopt(app: string, name: string, tags: Labels): Promise<N | undefined> {
+    let found: N;
+
+    try {
+      found = await (
+        await sdk()
+      ).sandboxes.fromName(app, name, { environment: options.environment });
+    } catch (lookup) {
+      if (modalError(lookup).code === "not_found") return undefined;
+
+      throw new SandboxError(
+        `Sandbox creation failed and a lookup of its name (${name} in App ${app}) failed too, so it may be running. A Persistent Sandbox has no lifetime: find and destroy it before retrying.`,
+        { code: "outcome_unknown", provider: "modal", retryable: false },
+      );
+    }
+
+    return (await found.getTags())[createdTag] === tags[createdTag] ? found : undefined;
+  }
+
+  /** Wait until a Persistent Sandbox's session has cleaned its process records (`sessionStart`). */
+  async function ready(box: N) {
+    if ((await shell(box, sessionReady)) !== 0)
+      throw new SandboxError(
+        "Sandbox session setup did not finish within 30 s. Retry, or destroy the sandbox.",
+        { code: "unavailable", provider: "modal", sandboxId: box.sandboxId, retryable: true },
+      );
+  }
+
   function forget(id: string) {
     boxes.get(id)?.detach();
     boxes.delete(id);
+    pauses.delete(id);
     declared.delete(id);
     seen.delete(id);
     terminating.delete(id);
@@ -777,6 +842,7 @@ export function createModalProvider<N extends NativeSandbox>(
 
   async function run(box: N, input: ExecInput): Promise<ExecResult> {
     const started = Date.now();
+    const paused = pauses.get(box.sandboxId) ?? 0;
 
     const proc = await box.exec(
       [
@@ -805,7 +871,9 @@ export function createModalProvider<N extends NativeSandbox>(
         // The group ID is the first stderr line; it arrives right after launch.
         await Promise.race([groupReady, new Promise((resolve) => setTimeout(resolve, 10_000))]);
 
-        if (group !== undefined) await killGroup(box, group);
+        // After a pause the group is gone, and a kill would only wake the sandbox.
+        if (group !== undefined && (pauses.get(box.sandboxId) ?? 0) === paused)
+          await killGroup(box, group);
       })());
 
     const abort = () => {
@@ -978,24 +1046,28 @@ export function createModalProvider<N extends NativeSandbox>(
 
   // Modal reports a paused Persistent Sandbox as running, and a command resumes it, so listing
   // and connecting report it running.
-  const pausing: Pick<Provider<N, ModalCapability>, "pause" | "resume"> = persistent
+  const pausing: Pick<Provider<N, ModalPersistentCapability>, "pause" | "resume"> = persistent
     ? {
         pause: (id) =>
           safe(id, async () => {
             // Wait until the session has stopped, so the pause is complete when this resolves.
             await persistentCall(await get(id), "experimentalPause")({ wait: true });
+            pauses.set(id, (pauses.get(id) ?? 0) + 1);
           }),
         resume: (id) =>
           safe(id, async () => {
-            await persistentCall(await get(id), "experimentalResume")();
+            const box = await get(id);
+            await persistentCall(box, "experimentalResume")();
+            // The new session's command marks the last one's process records ended.
+            await ready(box);
           }),
       }
     : {};
 
-  const provider: Provider<N, ModalCapability> = {
+  const provider: Provider<N, ModalPersistentCapability> = {
     name: "modal",
     keyMode: "exact",
-    capabilities: new Set<ModalCapability>([
+    capabilities: new Set<ModalPersistentCapability>([
       ...(persistent ? (["pause"] as const) : []),
       "snapshot",
       "snapshot-delete",
@@ -1011,13 +1083,15 @@ export function createModalProvider<N extends NativeSandbox>(
 
         if (input.key !== undefined) tags[keyTag] = input.key;
 
-        // Room stays for the tag destroy adds.
-        if (Object.keys(tags).length + 1 > maxTags)
+        // Room stays for the tag destroy adds, except on a Persistent Sandbox, which never gets it.
+        const room: Labels = persistent ? tags : { ...tags, [destroyingTag]: String(Date.now()) };
+
+        if (Object.keys(room).length > maxTags)
           unsupported(
-            "Modal allows ten tags per sandbox, and the SDK uses up to four of them (sandbox-sdk, sandbox-sdk-created, sandbox-sdk-key, sandbox-sdk-destroying)",
+            "Modal allows ten tags per sandbox, and the SDK uses up to four of them (sandbox-sdk, sandbox-sdk-created, sandbox-sdk-key, sandbox-sdk-destroying; Persistent Sandboxes skip the last)",
           );
 
-        if (tagBytes({ ...tags, [destroyingTag]: String(Date.now()) }) > maxTagBytes)
+        if (tagBytes(room) > maxTagBytes)
           unsupported("Modal allows 1024 bytes of tag names and values per sandbox, key included");
         const ports = [...new Set(input.ports)];
 
@@ -1042,33 +1116,50 @@ export function createModalProvider<N extends NativeSandbox>(
           regions: regions(options.region),
           runtime: options.runtime,
           name: input.key === undefined ? undefined : keyName(input.key),
+          // Modal reruns a Persistent Sandbox's command at every session start.
+          command: persistent ? ["sh", "-c", sessionStart] : undefined,
           // A restore stays hidden from list() and find() until stale process records are cleared.
           tags: hidden ? { ...tags, [sdkTag]: "pending" } : tags,
         };
 
-        if (persistent) params.experimentalPersistent = true;
-
         const modal = await sdk();
+
+        if (persistent) {
+          // An older peer would ignore the option and create an ordinary sandbox with a lifetime.
+          if (modal.persistentSandboxes === false)
+            unsupported("Persistent Sandboxes need modal 0.12.1 or later");
+          params.experimentalPersistent = true;
+
+          // An unkeyed one gets a name of its own, so a create whose response is lost can be found
+          // instead of running on with no lifetime to end it.
+          params.name ??= `sdk-new-${crypto.randomUUID().replaceAll("-", "")}`;
+        }
 
         const image =
           input.from === undefined
             ? (base ??= modal.images.fromRegistry(options.image ?? defaultImage))
             : await modal.images.fromId(input.from);
 
-        const owner = await application(
+        const ownerName =
           input.key === undefined
             ? (options.createApp?.({ labels: input.labels }) ?? appName)
-            : appName,
-        );
+            : appName;
 
+        const owner = await application(ownerName);
         let box: N;
 
         try {
           box = await modal.sandboxes.create(owner, image, params);
         } catch (error) {
+          if (persistent && input.key === undefined && params.name !== undefined) {
+            const adopted = await adopt(ownerName, params.name, tags);
+
+            if (!adopted) throw error;
+            box = adopted;
+          }
           // A destroyed sandbox holds its name until Modal finishes stopping it. Wait for that, once.
-          if (params.name === undefined || !(await releasing(params.name))) throw error;
-          box = await modal.sandboxes.create(owner, image, params);
+          else if (params.name === undefined || !(await releasing(params.name))) throw error;
+          else box = await modal.sandboxes.create(owner, image, params);
         }
 
         boxes.set(box.sandboxId, box);
@@ -1078,7 +1169,9 @@ export function createModalProvider<N extends NativeSandbox>(
         if (input.from === undefined) return info(box.sandboxId, tags);
 
         try {
-          if ((await shell(box, invalidate)) !== 0)
+          // A Persistent Sandbox's command cleans a restore's records as its first session starts.
+          if (persistent) await ready(box);
+          else if ((await shell(box, invalidate)) !== 0)
             throw new Error("Could not invalidate restored processes");
 
           if (hidden) await box.setTags(tags);
@@ -1195,7 +1288,11 @@ export function createModalProvider<N extends NativeSandbox>(
 
         return { url: tunnel.url };
       }),
-    close: async (id) => forget(id),
+    close: async (id) => {
+      // An in-flight destroy still polls through the native object until it confirms the stop.
+      await destroys.get(id)?.catch(() => {});
+      forget(id);
+    },
     snapshot: (id, settings = {}) =>
       safe(id, async () => {
         const { expiresInMs } = settings;

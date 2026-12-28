@@ -138,6 +138,118 @@ describe("Modal adapter", { timeout: 30_000 }, () => {
     await expect(first.destroy()).resolves.toBeUndefined();
   });
 
+  test("only a persistent: true provider types pause", async () => {
+    const plain = await createSandbox(createModalProvider(mock.load));
+
+    try {
+      // @ts-expect-error A sandbox from a provider that isn't persistent has no pause().
+      expect(plain.pause).toBeUndefined();
+    } finally {
+      await plain.destroy();
+    }
+
+    expect(createModalProvider(mock.load, { persistent: true }).pause).toBeTypeOf("function");
+  });
+
+  test("a resumed Persistent Sandbox reports its earlier processes ended, after resume() or a waking command", async () => {
+    const box = await createSandbox(provider({ persistent: true }));
+
+    try {
+      // Modal runs this command at every session start; it cleans the last session's records.
+      expect(mock.creates.at(-1)?.command).toEqual([
+        "sh",
+        "-c",
+        expect.stringContaining("/tmp/.sandbox-sdk/session"),
+      ]);
+      await box.start("sleep 30", { name: "held" });
+      await box.pause();
+      await box.resume();
+      expect((await box.processes()).find((p) => p.name === "held")?.status).toBe("failed");
+
+      // The name is free again, and a command that wakes the sandbox gets a clean session too.
+      await box.start("sleep 30", { name: "held" });
+      await box.pause();
+      await box.run("true");
+      expect((await box.processes()).find((p) => p.name === "held")?.status).toBe("failed");
+    } finally {
+      await box.destroy();
+    }
+  });
+
+  test("a command's cleanup after a pause sends no kill, which would wake the sandbox", async () => {
+    const box = await createSandbox(provider({ persistent: true }));
+    const native = mock.sandboxes.get(box.id)!;
+    const killAll = native.killAll.bind(native);
+    const controller = new AbortController();
+
+    try {
+      const running = box.run("sleep 30", { signal: controller.signal }).catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // Keep the command's stream open past the pause, as Modal's can briefly be.
+      native.killAll = async () => {};
+
+      await box.pause();
+      const before = mock.execs.length;
+      controller.abort();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(mock.execs.slice(before)).toEqual([]);
+      expect(native.paused).toBe(true);
+      native.killAll = killAll;
+      await box.destroy();
+      await running;
+    } finally {
+      native.killAll = killAll;
+      await box.destroy();
+    }
+  });
+
+  test("an unkeyed Persistent Sandbox whose create response is lost is found and adopted", async () => {
+    const adapter = provider({ persistent: true });
+    const labels = { suite: `adopt-${crypto.randomUUID().slice(0, 8)}` };
+    mock.loseNextCreateResponse(grpcFailure(14, "UNAVAILABLE: connection reset"));
+    const box = await createSandbox(adapter, { labels });
+
+    try {
+      expect(mock.creates.at(-1)?.name).toMatch(/^sdk-new-[0-9a-f]{32}$/);
+      // One sandbox, the one Modal allocated, not a second from a retry.
+      expect((await listSandboxes(adapter, { labels })).map((s) => s.id)).toEqual([box.id]);
+    } finally {
+      await box.destroy();
+    }
+  });
+
+  test("an older modal peer refuses persistent before creating anything", async () => {
+    const older = createModalProvider(
+      async () => ({ ...(await mock.load()), persistentSandboxes: false }),
+      { persistent: true },
+    );
+
+    const before = mock.creates.length;
+    await expect(createSandbox(older)).rejects.toMatchObject({ code: "unsupported" });
+    expect(mock.creates.length).toBe(before);
+  });
+
+  test("close waits for an in-flight destroy of a Persistent Sandbox", async () => {
+    const adapter = provider({ persistent: true });
+    const box = await createSandbox(adapter);
+    mock.sandboxes.get(box.id)!.stopDelayMs = 400;
+    const destroying = box.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    await adapter.close?.(box.id);
+    await expect(destroying).resolves.toBeUndefined();
+  });
+
+  test("a Persistent Sandbox leaves no room for the destroying tag it never gets", async () => {
+    const labels = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`l${i}`, "v"]));
+    await expect(createSandbox(provider(), { labels })).rejects.toMatchObject({
+      code: "unsupported",
+    });
+    const box = await createSandbox(provider({ persistent: true }), { labels });
+    await box.destroy();
+  });
+
   test("persistent refuses lifetimes and restores with its final tags at creation", async () => {
     expect(() => provider({ persistent: true, timeoutMs: 60_000 })).toThrow(
       /Persistent Sandboxes take no timeoutMs/,

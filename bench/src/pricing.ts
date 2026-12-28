@@ -35,11 +35,6 @@ export interface Price {
   requestBilled: {
     minimum: Pick<Resources, "cpu" | "memoryGiB">;
     defaultBound: "exact" | "lower";
-    /**
-     * Native products (`--product`) that request only `minimum` whatever the size, so usage above it
-     * is billed too and the request is a lower bound, as on the default track.
-     */
-    burstingProducts?: readonly string[];
   } | null;
   /** Price multipliers for a pinned region: `broad` for one of `broadRegions`, `narrow` for any other. */
   regionMultiplier: { broad: number; narrow: number; broadRegions: readonly string[] } | null;
@@ -322,15 +317,11 @@ export const pricing: PriceTable = {
     diskGiBSecond: 0,
     retrieved: "2026-11-09",
     source: "https://modal.com/pricing",
-    requestBilled: {
-      minimum: { cpu: 0.125, memoryGiB: 0.125 },
-      defaultBound: "lower",
-      burstingProducts: ["burst", "burst+persistent"],
-    },
+    requestBilled: { minimum: { cpu: 0.125, memoryGiB: 0.125 }, defaultBound: "lower" },
     // https://modal.com/docs/guide/region-selection
     regionMultiplier: { broad: 1.15, narrow: 1.75, broadRegions: ["us", "eu", "ap"] },
     notes:
-      "Sandbox rates ($0.1419 per CPU-hour, $0.024 per GiB-hour; one Modal CPU is a physical core). Billed per second on max(request, usage), minimum request 0.125 CPU. Priced on the requested allocation, never on the guest's MemTotal, which shows the host's memory without a size. A sized sandbox pins request = limit, so its estimate is exact. The default track (0.125 CPU, 128 MiB request) bursts into spare host capacity and that usage is billed too, so its estimate is a lower bound, and so is a sized sandbox on the burst products (--product modal=burst or burst+persistent), which make the size the limit and request 0.125 CPU and 128 MiB. A pinned region adds 1.15x (broad, such as us) or 1.75x (narrow, such as us-east). No disk charge or creation fee listed; plan credits excluded.",
+      "Sandbox rates ($0.1419 per CPU-hour, $0.024 per GiB-hour; one Modal CPU is a physical core). Billed per second on max(request, usage), minimum request 0.125 CPU. Priced on the requested allocation, never on the guest's MemTotal, which shows the host's memory without a size. A sized sandbox pins request = limit, so its estimate is exact. The default track (0.125 CPU, 128 MiB request) bursts into spare host capacity and that usage is billed too, so its estimate is a lower bound. A pinned region adds 1.15x (broad, such as us) or 1.75x (narrow, such as us-east). No disk charge or creation fee listed; plan credits excluded.",
   },
   vercel: {
     ...base,

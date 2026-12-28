@@ -3,6 +3,7 @@ import { ModalClient } from "modal";
 import { buildTemplate, createSandbox, deleteSnapshot } from "../src/index.js";
 import { modal, type ModalDestroyEvent, type ModalOptions } from "../src/providers/modal/index.js";
 import { runConformance } from "../src/testing.js";
+import type { Provider } from "../src/provider.js";
 
 const credentials = Boolean(process.env.MODAL_TOKEN_ID && process.env.MODAL_TOKEN_SECRET);
 
@@ -12,28 +13,31 @@ if (credentials) vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
 const run = process.env.SANDBOX_TEST_RUN_ID ?? `modal-${Date.now()}`;
 
 // Every live sandbox lives in a sandbox-sdk- app and carries this run's label, so leftovers are findable.
-function liveProvider(options: ModalOptions = {}) {
-  const provider = modal({ app: "sandbox-sdk-conformance", timeoutMs: 600_000, ...options });
+function labelled<P extends Provider>(provider: P): P {
   const create = provider.create;
   provider.create = (input) => create({ ...input, labels: { ...input.labels, "live-run": run } });
 
   return provider;
 }
 
+function liveProvider(options: ModalOptions = {}) {
+  return labelled(modal({ app: "sandbox-sdk-conformance", timeoutMs: 600_000, ...options }));
+}
+
+// Persistent Sandboxes take no lifetime, so these run without the 10-minute bound above.
+function persistentProvider() {
+  return labelled(modal({ app: "sandbox-sdk-conformance", persistent: true }));
+}
+
 describe.skipIf(!credentials)("Modal live (billable)", { timeout: 180_000 }, () => {
   runConformance(() => liveProvider(), { live: true, ports: [3000], snapshotExpiry: "honored" });
 });
 
-// Persistent Sandboxes take no lifetime, so these run without the 10-minute bound above.
 describe.skipIf(!credentials)(
   "Modal live Persistent Sandboxes (billable)",
   { timeout: 180_000 },
   () => {
-    runConformance(() => liveProvider({ persistent: true, timeoutMs: undefined }), {
-      live: true,
-      ports: [3000],
-      snapshotExpiry: "honored",
-    });
+    runConformance(persistentProvider, { live: true, ports: [3000], snapshotExpiry: "honored" });
   },
 );
 
@@ -84,16 +88,28 @@ describe.skipIf(!credentials)("Modal live options", { timeout: 300_000 }, () => 
   });
 
   test("a Persistent Sandbox pauses and resumes under one ID, keeping files and ending processes", async () => {
-    const box = await createSandbox(liveProvider({ persistent: true, timeoutMs: undefined }));
+    const box = await createSandbox(persistentProvider());
+    const id = box.id;
 
     try {
       await box.files.write("/workspace/kept.txt", "kept");
-      await box.run("setsid nohup sleep 600 >/dev/null 2>&1 &");
-      expect((await box.run("pgrep -c sleep || true")).stdout.trim()).toBe("1");
+      await box.run("setsid nohup sleep 601 >/dev/null 2>&1 &");
+      await box.start("sleep 602", { name: "held" });
+      // Anchored: the adapter's wrapper shells carry the command in their own command lines.
+      expect((await box.run("pgrep -cf '^sleep 60[12]$' || true")).stdout.trim()).toBe("2");
       await box.pause();
       await box.resume();
+      expect(box.id).toBe(id);
       expect(await box.files.read("/workspace/kept.txt")).toBe("kept");
-      expect((await box.run("pgrep -c sleep || true")).stdout.trim()).toBe("0");
+      expect((await box.run("pgrep -cf '^sleep 60[12]$' || true")).stdout.trim()).toBe("0");
+      // The new session marks the last one's process records ended, as their processes are.
+      expect((await box.processes()).find((p) => p.name === "held")?.status).toBe("failed");
+
+      // A command that wakes a paused sandbox gets the same clean session.
+      await box.start("sleep 603", { name: "woken" });
+      await box.pause();
+      expect((await box.run("pgrep -cf '^sleep 603$' || true")).stdout.trim()).toBe("0");
+      expect((await box.processes()).find((p) => p.name === "woken")?.status).toBe("failed");
     } finally {
       await box.destroy();
     }

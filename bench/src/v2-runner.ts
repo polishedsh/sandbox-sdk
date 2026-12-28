@@ -407,12 +407,8 @@ export function summarize(
       const rate = estimateCost(
         row.provider,
         1000,
-        pricedResources(
-          row.provider,
-          row.fingerprint,
-          row.requestedSize ?? null,
-          row.product ?? null,
-        )?.resources ?? null,
+        pricedResources(row.provider, row.fingerprint, row.requestedSize ?? null)?.resources ??
+          null,
         regions[row.provider] ?? null,
       );
 
@@ -1465,8 +1461,7 @@ export async function runV2(
 
     // Request-billed providers (Modal) are priced on the request, never on the guest's view.
     const priced = (fingerprint: Fingerprint | null) =>
-      pricedResources(p.name, fingerprint, allocation.requestedSize, allocation.product)
-        ?.resources ?? null;
+      pricedResources(p.name, fingerprint, allocation.requestedSize)?.resources ?? null;
 
     const budgetMax = config["provider-max-sandboxes"][p.name] ?? config["max-sandboxes"];
     const dollarsMax = config["provider-max-dollars"][p.name] ?? config["max-dollars"];
@@ -1492,12 +1487,7 @@ export async function runV2(
     const removeOwn = (id: string) => remove(p, id, undefined, cleanupEndBy);
 
     const priceFor = (targetFp: Fingerprint | null) => {
-      const basis = reservationResources(
-        p.name,
-        targetFp ?? state.fp,
-        allocation.requestedSize,
-        allocation.product,
-      );
+      const basis = reservationResources(p.name, targetFp ?? state.fp, allocation.requestedSize);
 
       return (ms: number) => {
         const usd = estimateCost(p.name, ms, basis, p.region);
@@ -1542,7 +1532,7 @@ export async function runV2(
       estimateCost(
         p.name,
         boundMs,
-        reservationResources(p.name, state.fp, allocation.requestedSize, allocation.product),
+        reservationResources(p.name, state.fp, allocation.requestedSize),
         p.region,
       ) ?? dollarsMax,
     );
@@ -3606,9 +3596,7 @@ export async function runV2(
       state.reserved -= reserve;
 
       // A lower-bound estimate would under-charge the guard, so it charges the reservation's resources.
-      const lowerBound =
-        pricedResources(p.name, fp, allocation.requestedSize, allocation.product)?.bound ===
-        "lower";
+      const lowerBound = pricedResources(p.name, fp, allocation.requestedSize)?.bound === "lower";
 
       if (cost !== null && lowerBound) {
         const sourceBooked = sourcePrice(duration);
@@ -4042,7 +4030,7 @@ export async function runV2(
         const usd = estimateCost(
           p.name,
           ms,
-          reservationResources(p.name, state.fp, requestedSize, config.product[p.name] ?? null),
+          reservationResources(p.name, state.fp, requestedSize),
           p.region,
         );
 

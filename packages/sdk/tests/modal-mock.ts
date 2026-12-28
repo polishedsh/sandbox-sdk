@@ -72,6 +72,8 @@ export async function modalMock() {
   const images = new Map<string, MockImage>();
   const creates: SandboxCreateParams[] = [];
   const execs: string[][] = [];
+  /** Fault injection: the next create allocates its sandbox, then fails with this error. */
+  let createLostResponse: Error | undefined;
   const snapshotCalls: (SandboxSnapshotFilesystemParams | undefined)[] = [];
   const deletedImages: string[] = [];
   const lists: SandboxListParams[] = [];
@@ -213,6 +215,9 @@ export async function modalMock() {
     ): Promise<NativeProcess> {
       this.alive();
       execs.push(command);
+
+      // A command on a paused Persistent Sandbox resumes it.
+      if (this.paused) await this.startSession();
       const environment = { ...process.env, ...this.params.env, ...params?.env };
 
       if (environment.GIT_INDEX_FILE)
@@ -312,15 +317,45 @@ export async function modalMock() {
         throw modalFailure("InvalidError", `${method} is only supported for persistent Sandboxes`);
       this.alive();
     }
+    paused = false;
+    /**
+     * Like Modal, start a Persistent Sandbox's session by running its command. Modal starts it as
+     * the container starts, before any command, so this waits until the command has recorded the
+     * session (the adapter's session script does that first).
+     */
+    async startSession() {
+      this.paused = false;
+      const command = this.params.command;
+
+      if (!this.params.experimentalPersistent || !command?.length) return;
+      const [program = "true", ...args] = command;
+
+      const child = spawn(
+        program,
+        args.map((arg) => this.rewrite(arg)),
+        { cwd: this.map(this.params.workdir ?? "/"), detached: true, stdio: "ignore" },
+      );
+
+      this.children.add(child);
+      child.on("close", () => this.children.delete(child));
+      const marker = this.map("/tmp/.sandbox-sdk/session");
+
+      for (let i = 0; i < 100 && !(await fs.stat(marker).catch(() => null)); i++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     /** A pause saves the filesystem and stops the session: every process ends. */
     async experimentalPause(params?: { wait?: boolean }) {
       this.persistentOnly("experimentalPause");
       this.pauseCalls.push(params);
       await this.killAll();
+      // The next session boots afresh: a new boot ID, which this mock models by dropping the marker.
+      await fs.rm(this.map("/tmp/.sandbox-sdk/session"), { force: true });
+      this.paused = true;
     }
     async experimentalResume() {
       this.persistentOnly("experimentalResume");
       this.resumeCalls++;
+      await this.startSession();
     }
     async poll() {
       if (this.stall.poll) return new Promise<number | null>(() => {});
@@ -465,6 +500,8 @@ export async function modalMock() {
             "Persistent Sandboxes manage their own session timeouts and don't support `timeoutMs` or `idleTimeoutMs`.",
           );
         creates.push(params);
+        const lost = createLostResponse;
+        createLostResponse = undefined;
         const directory = join(root, crypto.randomUUID());
         const box = new MockSandbox(directory, params);
         box.appId = app.appId;
@@ -501,6 +538,10 @@ export async function modalMock() {
         if (params.workdir) await fs.mkdir(box.map(params.workdir), { recursive: true });
 
         for (const port of params.encryptedPorts ?? []) box.ports.set(port, await freePort());
+
+        await box.startSession();
+
+        if (lost) throw lost;
 
         return box;
       },
@@ -565,6 +606,10 @@ export async function modalMock() {
     images,
     creates,
     execs,
+    /** The next create allocates its sandbox, then fails with `error`, as a lost response would. */
+    loseNextCreateResponse(error: Error) {
+      createLostResponse = error;
+    },
     snapshotCalls,
     deletedImages,
     lists,

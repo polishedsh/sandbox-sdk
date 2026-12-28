@@ -201,7 +201,7 @@ export const PROVIDERS: readonly [
     label: "Modal",
     factory: "modal()",
     importPath: "@opencoredev/sandbox-sdk/modal",
-    extraPackage: "modal@^0.12.1",
+    extraPackage: "modal@^0.11.1",
     envVars: "MODAL_TOKEN_ID and MODAL_TOKEN_SECRET (or modal setup)",
     networkNone: "Yes",
     pauseSupport: "No (type error)",

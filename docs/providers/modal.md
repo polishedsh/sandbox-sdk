@@ -136,8 +136,21 @@ timeout set. Persistent Sandboxes refuse `timeoutMs` and `idleTimeoutMs` (the
 factory's `timeoutMs` fails with `invalid_argument`, a create's with
 `unsupported`), and their tags can't change after creation: a restore is created
 with its final tags instead of `sandbox-sdk=pending`, and `destroy()` writes no
-`sandbox-sdk-destroying` tag, so only the provider instance that destroyed one
-tracks it as stopping. There is no terminal (Modal's PTY exec cannot resize).
+`sandbox-sdk-destroying` tag. `status()` refuses Persistent Sandboxes in 0.12.1,
+so only the provider instance that destroys one tracks it as stopping. The peer
+must have `Sandbox.prototype.experimentalPause`, or a create fails with
+`unsupported` before anything is created: 0.11.1 would ignore the option.
+
+The adapter sets a Persistent Sandbox's command (`sessionStart`): Modal reruns
+it at every session start, an explicit resume, a command that wakes the sandbox
+and a restore, each with a new boot ID (checked live on 2026-12-28). It marks the
+records of background processes without an exit as ended (137), which their
+processes are, and writes the boot ID to `/tmp/.sandbox-sdk/session`; `resume()`
+and a restore wait until that matches the current boot ID. A command's kill after
+a pause is skipped, because it would wake the sandbox. An unkeyed create gets the
+name `sdk-new-<uuid>`, so after a failed create the adapter looks that name up and
+adopts the sandbox Modal made (matching its creation tag) instead of leaving it
+running with no lifetime. There is no terminal (Modal's PTY exec cannot resize).
 
 The offline tests run the full shared suite against a mock SDK backed by real
 Linux commands. With `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` set,

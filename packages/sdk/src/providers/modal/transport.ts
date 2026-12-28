@@ -67,5 +67,7 @@ export interface ModalClientSlice<N extends NativeSandbox> {
     fromName(appName: string, name: string, params?: SandboxFromNameParams): Promise<N>;
     list(params?: SandboxListParams): AsyncIterable<N>;
   };
+  /** False when the peer predates Persistent Sandboxes (before 0.12.1) and would ignore the option. */
+  readonly persistentSandboxes?: boolean;
   close(): void;
 }

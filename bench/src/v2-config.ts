@@ -104,9 +104,6 @@ interface ProductTable {
 
 export const products: ProductTable = {
   upstash: ["box", "ephemeral"],
-  // Modal: "burst" makes the size a limit over Modal's minimum request, "persistent" creates
-  // Persistent Sandboxes (pause and resume), "vm" runs the VM runtime instead of gVisor.
-  modal: ["box", "burst", "persistent", "burst+persistent", "vm", "persistent+vm"],
 };
 
 const productAssignments = z

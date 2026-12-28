@@ -36,27 +36,12 @@ export function lifetimeOptions(
   config: Partial<
     Pick<
       ConfigV2,
-      | "lifetime-ms"
-      | "timeout-ms"
-      | "scenarios"
-      | "survival-window-ms"
-      | "survival-heartbeat-ms"
-      | "product"
+      "lifetime-ms" | "timeout-ms" | "scenarios" | "survival-window-ms" | "survival-heartbeat-ms"
     >
   >,
 ): LifetimeOptions {
   const limit = lifetimeLimits.get(name);
   const configured = config["lifetime-ms"]?.[name];
-  const product = config.product?.[name];
-
-  // Modal's Persistent Sandboxes take no lifetime: Modal manages their sessions, and they run until
-  // the bench destroys them, so its cleanup and the Modal sweep are their only bound.
-  if (name === "modal" && product?.split("+").includes("persistent")) {
-    if (configured !== undefined)
-      throw new Error(`--lifetime-ms modal does not apply to --product modal=${product}`);
-
-    return {};
-  }
 
   if (limit === undefined) {
     if (configured !== undefined) throw new Error(`${name} has no factory lifetime option`);
