@@ -1,17 +1,33 @@
 ---
 title: Community providers
-description: Sandbox SDK adapters that their authors publish and maintain in their own npm packages, with links to each package and its source.
+seo:
+  title: "Community providers and the Raft adapter"
+description: Run sandboxes in Incus containers on your Linux hosts with Raft. Check the CLI requirements, preview limits and how to list a community adapter.
 ---
 
-These providers aren't part of `@opencoredev/sandbox-sdk`. Each one is an adapter that its author publishes on npm and keeps working, built on the same [`/provider` exports](/providers/custom#maintain-an-adapter-in-its-own-package) as the built-in adapters. You install it next to Sandbox SDK, call its factory, and pass the result to `createSandbox` like any other provider.
+Raft runs sandboxes in Incus containers on your own Linux hosts. Install `@microck/sandbox-sdk-raft` alongside `@opencoredev/sandbox-sdk` and pass the result of `raft({ location })` to `createSandbox`.
 
-Their authors support them, so report a bug in one to its own repository. They aren't in the [capability matrix](/reference/capabilities), and each author ran the conformance suite when the adapter was listed. Check an adapter's README for what it supports and needs before you rely on it.
+The adapter calls the Raft CLI on the machine running your app. [Set up a Raft location](https://github.com/Microck/raft/tree/main/sandbox-sdk#requirements) first. You need Raft 0.7.1 or later and Node.js 22 or later.
+
+Community authors publish and maintain their adapters separately using the same [provider exports](/providers/custom#maintain-an-adapter-in-its-own-package) as the built-in adapters.
+
+Report adapter bugs in the author's repository. Community adapters aren't in the [capability matrix](/reference/capabilities), and each author ran the conformance suite when the adapter was listed. Check an adapter's README for what it supports and needs before you rely on it.
 
 ## Listed adapters
 
 | Provider                                | Package                                                                                | Runs on                                  |
 | --------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------- |
 | [Raft](https://github.com/Microck/raft) | [`@microck/sandbox-sdk-raft`](https://www.npmjs.com/package/@microck/sandbox-sdk-raft) | Incus containers on your own Linux hosts |
+
+## FAQ
+
+### Can I share a Raft preview URL with another machine?
+
+Raft opens a local tunnel. The preview URL works only on the machine running the adapter, and closing or destroying the sandbox closes the tunnel.
+
+### What happens when a Raft sandbox reaches its time limit?
+
+Raft stops the box and keeps its disk. Use `raft resume` to start it again or `raft destroy` to delete it. See [how the adapter handles timeouts](https://github.com/Microck/raft/tree/main/sandbox-sdk#options).
 
 ## List your adapter
 
