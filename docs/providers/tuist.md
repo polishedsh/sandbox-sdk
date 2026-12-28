@@ -52,7 +52,7 @@ create and keeps them outside the guest, so code in a sandbox cannot take anothe
   secrets. Setup therefore ends by writing `$HOME/.sandbox-sdk/ready`, and `list` and `find` leave out a
   running sandbox without it. The guest can write that file, so it never says whose sandbox it is.
 - `list` shows paused and archived sandboxes without waking them, so `reapSandboxes` deletes them too,
-  even with `idleOnly` and a background process that was running when Tuist paused the sandbox.
+  except with `idleOnly`: their processes may continue after a resume, so `isStopped` is always false.
   `find` wakes one to check that file, unless this client already knows the sandbox.
 - The environment is in `$HOME/.sandbox-sdk/env`, which every command sources. A variable there applies
   only when the command's own environment lacks it.
@@ -91,6 +91,6 @@ signing in to Tuist with access to the sandbox. No plain HTTP client reaches it,
 HTTP fail. Linux sandboxes expose no ports (`unsupported`).
 
 `pause()` and `resume()` are `POST .../pause` and `.../resume`; a pause is refused with
-`409 sandbox_busy` while an exec runs. `isStopped` reads `paused` or `archived`. `destroy` is
-`DELETE /{sandbox_id}`; a 404 is gone. Snapshots, templates, terminals and network policies are not
-offered: Tuist's API has none.
+`409 sandbox_busy` while an exec runs. `destroy` is
+`DELETE /{sandbox_id}`; a 404 is gone. Snapshots, template builds, terminals and network policies are not
+offered.

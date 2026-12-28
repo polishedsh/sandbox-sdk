@@ -1,7 +1,7 @@
 // The Tuist adapter against a scripted fetch: create's request body and refusals, the commands flow
 // (start, stdin, the ND-JSON log stream, cancel on timeout), and which sandboxes list and find see.
 import { describe, expect, test } from "vitest";
-import { createSandbox } from "../src/index.js";
+import { createSandbox, reapSandboxes } from "../src/index.js";
 import { tuist, type TuistOptions } from "../src/providers/tuist/index.js";
 import { isJsonObject, type JsonObject, type JsonValue } from "../src/shared/json.js";
 import { isString } from "../src/shared/narrow.js";
@@ -389,6 +389,40 @@ describe("list and find", () => {
 
     await expect(createSandbox(provider, { key: "k" })).rejects.toMatchObject({ code: "provider" });
     expect(calls.map((call) => `${call.method} ${call.path}`)).not.toContain("POST /");
+  });
+
+  test("idle-only cleanup leaves a paused sandbox, whose processes may resume; full cleanup deletes it", async () => {
+    const { tuistFake } = await import("./tuist-fake.js");
+    const server = await tuistFake();
+
+    try {
+      const box = await createSandbox(tuist(server.options), { key: "worker" });
+
+      await box.pause();
+      expect(await reapSandboxes(tuist(server.options), { idleOnly: true })).toBe(0);
+      expect(server.sandboxes.get(box.id)?.state).toBe("paused");
+      expect(await reapSandboxes(tuist(server.options))).toBe(1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test("a keyed create cancelled during the lookup does not wake the paused sandbox", async () => {
+    const cancel = new AbortController();
+
+    const { provider, calls } = fake({
+      "GET /": () => {
+        cancel.abort();
+
+        return page(sandbox("a", { state: "paused", ...labels("k") }));
+      },
+      "POST /a/exec": () => json({ exit_code: 0, stdout: "ready\n", stderr: "" }),
+    });
+
+    await expect(provider.find("k", { signal: cancel.signal })).rejects.toMatchObject({
+      code: "aborted",
+    });
+    expect(calls.filter((call) => call.method === "POST")).toEqual([]);
   });
 
   test("a guest that rewrites its own files cannot take another sandbox's key", async () => {

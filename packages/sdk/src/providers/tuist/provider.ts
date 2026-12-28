@@ -372,8 +372,8 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
   }
 
   /** `shell`, requiring exit 0, and its stdout. Guest output stays out of the error. */
-  async function raw(id: string, command: string) {
-    const result = await shell(id, command);
+  async function raw(id: string, command: string, signal?: AbortSignal) {
+    const result = await shell(id, command, { signal });
 
     if (result.exitCode !== 0)
       throw fail(`a guest command failed with exit code ${result.exitCode}`, "provider", {
@@ -388,11 +388,11 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
    * environment and the names of its secrets, and a client that used it then could print them. Resumes
    * a paused sandbox.
    */
-  const isReady = async (id: string) =>
-    (await raw(id, `[ ! -e ${readyFile} ] || echo ready`)).trim() === "ready";
+  const isReady = async (id: string, signal?: AbortSignal) =>
+    (await raw(id, `[ ! -e ${readyFile} ] || echo ready`, signal)).trim() === "ready";
 
   /** This platform's sandboxes the SDK created that carry `labels`, whether or not setup finished. */
-  async function labelled(labels: Labels): Promise<SandboxInfo[]> {
+  async function labelled(labels: Labels, signal?: AbortSignal): Promise<SandboxInfo[]> {
     const wanted = checkLabels({ ...labels, ...sdkLabel });
 
     const filter = Object.fromEntries(
@@ -403,7 +403,12 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
 
     for (let page = 1; page <= 100; page++) {
       const { sandboxes, next } = parseSandboxPage(
-        await http.json({ method: "GET", path: "/", query: { ...filter, page, page_size: 100 } }),
+        await http.json({
+          method: "GET",
+          path: "/",
+          query: { ...filter, page, page_size: 100 },
+          signal,
+        }),
       );
 
       for (const box of sandboxes) {
@@ -1052,7 +1057,7 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     recordsSecretNames: true,
     api,
     create,
-    async find(key) {
+    async find(key, { signal } = {}) {
       const cached = known.get(key);
 
       if (cached !== undefined) {
@@ -1071,13 +1076,13 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
         known.delete(key);
       }
 
-      const candidates = (await labelled({ [keyLabel]: key }))
+      const candidates = (await labelled({ [keyLabel]: key }, signal))
         .filter((info) => info.state !== "stopped")
         .sort((a, b) => a.createdAt - b.createdAt);
 
       for (const info of candidates) {
         try {
-          if (!(await isReady(info.id))) continue;
+          if (!(await isReady(info.id, signal))) continue;
         } catch (error) {
           // Deleted meanwhile, or one this token may not enter. Any other failure is the caller's to
           // see: skipping the sandbox that holds the key would create a second one.
@@ -1144,11 +1149,9 @@ export function createTuistProvider(options: TuistOptions = {}): TuistProvider {
     async resume(id) {
       await http.json({ method: "POST", ...at(id, "/resume") });
     },
-    async isStopped(id) {
-      const state = (await read(id)).state;
-
-      return state === "paused" || state === "archived";
-    },
+    // Tuist pauses an idle Linux sandbox even while a background process runs, and the process goes on after
+    // the resume, so a paused sandbox is never proof of idleness: idle-only reaping leaves it alone.
+    isStopped: async () => false,
   };
 
   // The shell process fallback needs Linux's /proc, GNU stat and setsid; macOS runs processes as Tuist

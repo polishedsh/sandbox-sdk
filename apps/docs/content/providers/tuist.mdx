@@ -141,7 +141,7 @@ An exact `size` must be one of these shapes; `diskGb` sets the workspace disk, f
 
 - Keys are best-effort: two clients that create the same key at the same moment can each get a sandbox. Later calls reopen the older one, and resume it if it is paused.
 - A key or label value takes up to 255 characters. A sandbox holds 30 labels of yours with a `key` and 31 without, with names of up to 63 letters, digits, `.`, `_`, `/` and `-`.
-- `listSandboxes()` runs one short command in each running sandbox it returns, eight at a time, to leave out those still being set up. It lists paused sandboxes without waking them, and `reapSandboxes()` deletes them, with `idleOnly` too, even if a background process was running when Tuist paused the sandbox.
+- `listSandboxes()` runs one short command in each running sandbox it returns, eight at a time, to leave out those still being set up. It lists paused sandboxes without waking them, and `reapSandboxes()` deletes them, except with `idleOnly`, because their processes may continue after a resume.
 - No snapshots, template builds, terminal or network policy.
 - Linux sandboxes expose no ports, and macOS ports open only for signed-in Tuist members.
 - When every host is busy, Tuist answers `503 fleet_busy` after waiting 25 seconds; the adapter asks again every 30 seconds for up to `capacityWaitMs`. Macs are shared with CI, which takes priority.
