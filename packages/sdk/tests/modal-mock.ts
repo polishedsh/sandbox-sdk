@@ -73,7 +73,7 @@ export async function modalMock() {
   const creates: SandboxCreateParams[] = [];
   const execs: string[][] = [];
   /** Fault injection: the next create allocates its sandbox, then fails with this error. */
-  let createLostResponse: Error | undefined;
+  let createLostResponse: { error: Error; tagReadFailure?: Error } | undefined;
   const snapshotCalls: (SandboxSnapshotFilesystemParams | undefined)[] = [];
   const deletedImages: string[] = [];
   const lists: SandboxListParams[] = [];
@@ -116,6 +116,8 @@ export async function modalMock() {
     readonly ports = new Map<number, number>();
     /** Fault injection: setTags, terminate or stdin calls reject with this error. */
     tagFailure?: Error;
+    /** Fault injection: getTags rejects with this error. */
+    tagReadFailure?: Error;
     /** With `tagFailure`, how many setTags calls fail before writes go through again. */
     tagFailureCount?: number;
     terminateFailure?: Error;
@@ -287,6 +289,8 @@ export async function modalMock() {
       };
     }
     async getTags() {
+      if (this.tagReadFailure) throw this.tagReadFailure;
+
       return { ...this.tags };
     }
     async setTags(tags: Record<string, string>) {
@@ -505,6 +509,7 @@ export async function modalMock() {
         const directory = join(root, crypto.randomUUID());
         const box = new MockSandbox(directory, params);
         box.appId = app.appId;
+        box.tagReadFailure = lost?.tagReadFailure;
         sandboxes.set(box.sandboxId, box);
         const built = await image.build({ appId: "ap-mock" });
         const known = images.get(built.imageId);
@@ -541,7 +546,7 @@ export async function modalMock() {
 
         await box.startSession();
 
-        if (lost) throw lost;
+        if (lost) throw lost.error;
 
         return box;
       },
@@ -606,9 +611,12 @@ export async function modalMock() {
     images,
     creates,
     execs,
-    /** The next create allocates its sandbox, then fails with `error`, as a lost response would. */
-    loseNextCreateResponse(error: Error) {
-      createLostResponse = error;
+    /**
+     * The next create allocates its sandbox, then fails with `error`, as a lost response would. With
+     * `tagReadFailure`, that sandbox's getTags rejects with it.
+     */
+    loseNextCreateResponse(error: Error, tagReadFailure?: Error) {
+      createLostResponse = { error, tagReadFailure };
     },
     snapshotCalls,
     deletedImages,

@@ -613,7 +613,14 @@ export function createModalProvider<N extends NativeSandbox>(
 
   async function shell(box: N, script: string): Promise<number> {
     const proc = await box.exec(["sh", "-c", script]);
-    await proc.stdin.close();
+
+    // These scripts read no input. One that has already exited, such as a readiness check whose
+    // marker is there, refuses the close; its exit status still decides.
+    try {
+      await proc.stdin.close();
+    } catch (error) {
+      if (!exitedRefusal(decodeNative(error))) throw error;
+    }
 
     const [exit] = await Promise.all([
       proc.wait(),
@@ -800,22 +807,30 @@ export function createModalProvider<N extends NativeSandbox>(
    * tag; `undefined` when Modal made none.
    */
   async function adopt(app: string, name: string, tags: Labels): Promise<N | undefined> {
-    let found: N;
+    let found: N | undefined;
 
     try {
       found = await (
         await sdk()
       ).sandboxes.fromName(app, name, { environment: options.environment });
+
+      return (await found.getTags())[createdTag] === tags[createdTag] ? found : undefined;
     } catch (lookup) {
+      // Modal has no sandbox by that name, or it stopped between the lookup and the tag read.
       if (modalError(lookup).code === "not_found") return undefined;
 
+      // Once the name resolved, the error names that sandbox, so the caller can destroy it.
       throw new SandboxError(
         `Sandbox creation failed and a lookup of its name (${name} in App ${app}) failed too, so it may be running. A Persistent Sandbox has no lifetime: find and destroy it before retrying.`,
-        { code: "outcome_unknown", provider: "modal", retryable: false },
+        {
+          code: "outcome_unknown",
+          provider: "modal",
+          sandboxId: found?.sandboxId,
+          retryable: false,
+          cause: lookup,
+        },
       );
     }
-
-    return (await found.getTags())[createdTag] === tags[createdTag] ? found : undefined;
   }
 
   /** Wait until a Persistent Sandbox's session has cleaned its process records (`sessionStart`). */

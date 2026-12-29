@@ -104,7 +104,15 @@ interface ProductTable {
 
 export const products: ProductTable = {
   upstash: ["box", "ephemeral"],
+  modal: ["vm"],
 };
+
+/**
+ * The product a provider records when --product names none. Modal runs on its VM runtime
+ * (`providerDefaults`), and its samples say so: runs from before that ran on gVisor and recorded no
+ * product, so merge keeps the two apart, and publication and site data refuse to mix them.
+ */
+export const defaultProducts = { modal: "vm" } satisfies { readonly [provider: string]: string };
 
 const productAssignments = z
   .array(z.string())
@@ -204,6 +212,9 @@ export function parseV2(args: string[]) {
   );
 
   const config = schema.parse(parseArgs({ args, options, strict: true }).values);
+
+  for (const [name, product] of Object.entries(defaultProducts))
+    if (config.providers.includes(name)) config.product[name] ??= product;
 
   if (config["survival-heartbeat-ms"] > config["survival-window-ms"])
     throw new Error("--survival-heartbeat-ms must not exceed --survival-window-ms");

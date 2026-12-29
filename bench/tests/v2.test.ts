@@ -233,8 +233,14 @@ it("maps --product to native factory options and rejects unknown products", asyn
   const { loadProvider } = await import("../src/providers.js");
   const { parseV2 } = await import("../src/v2-config.js");
   const { memory } = await import("@opencoredev/sandbox-sdk/memory");
-  expect(parseV2(["--product", "upstash=ephemeral"]).product).toEqual({ upstash: "ephemeral" });
-  expect(parseV2([]).product).toEqual({});
+  expect(parseV2(["--providers", "upstash", "--product", "upstash=ephemeral"]).product).toEqual({
+    upstash: "ephemeral",
+  });
+  expect(parseV2(["--providers", "e2b"]).product).toEqual({});
+  // Modal records its VM runtime, so its samples never pool with earlier gVisor runs (no product).
+  expect(parseV2([]).product).toEqual({ modal: "vm" });
+  expect(parseV2(["--providers", "modal,upstash"]).product).toEqual({ modal: "vm" });
+  expect(() => parseV2(["--product", "modal=gvisor"])).toThrow(/modal has no gvisor product/);
   expect(() => parseV2(["--product", "upstash=lambda"])).toThrow(/upstash has no lambda product/);
   expect(() => parseV2(["--product", "e2b=ephemeral"])).toThrow(/e2b has no ephemeral product/);
 

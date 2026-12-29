@@ -55,6 +55,9 @@ export function productOptions(name: string, product: string | undefined) {
   if (product === undefined || product === "box") return {};
 
   if (name === "upstash" && product === "ephemeral") return { ephemeral: true };
+
+  // The VM runtime is Modal's default here already (fixedOptions); the product only records it.
+  if (name === "modal" && product === "vm") return { runtime: "vm" };
   throw new Error(`${name} has no ${product} product`);
 }
 

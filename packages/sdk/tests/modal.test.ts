@@ -219,6 +219,46 @@ describe("Modal adapter", { timeout: 30_000 }, () => {
     }
   });
 
+  test("a failed tag read while adopting names the sandbox it found, which may be running", async () => {
+    const adapter = provider({ persistent: true });
+    mock.loseNextCreateResponse(
+      grpcFailure(14, "UNAVAILABLE: connection reset"),
+      grpcFailure(14, "UNAVAILABLE: tag read reset"),
+    );
+    const failure = createSandbox(adapter);
+    await expect(failure).rejects.toMatchObject({ code: "outcome_unknown", retryable: false });
+
+    const native = [...mock.sandboxes.values()].find(
+      (box) => box.params.name === mock.creates.at(-1)?.name,
+    )!;
+
+    // The caller learns which sandbox to destroy, instead of retrying into a second one.
+    await expect(failure).rejects.toMatchObject({ sandboxId: native.sandboxId });
+    native.tagReadFailure = undefined;
+    await adapter.destroy(native.sandboxId);
+  });
+
+  test("resume accepts a readiness check that exits before its stdin is closed", async () => {
+    const box = await createSandbox(provider({ persistent: true }));
+    const native = mock.sandboxes.get(box.id)!;
+
+    try {
+      await box.pause();
+      // Modal refuses to close stdin for a command that has already exited.
+      native.stdinFailure = {
+        on: "close",
+        error: grpcFailure(9, "FAILED_PRECONDITION: Exec has already completed"),
+        afterExit: true,
+      };
+      await box.resume();
+      native.stdinFailure = undefined;
+      expect((await box.run("echo awake")).stdout).toBe("awake\n");
+    } finally {
+      native.stdinFailure = undefined;
+      await box.destroy();
+    }
+  });
+
   test("an older modal peer refuses persistent before creating anything", async () => {
     const older = createModalProvider(
       async () => ({ ...(await mock.load()), persistentSandboxes: false }),
