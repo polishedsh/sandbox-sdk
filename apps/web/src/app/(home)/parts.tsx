@@ -1,16 +1,17 @@
 "use client";
 
-/** Pieces of the landing page: links, the logo, buttons and the footer. */
+/** Pieces of the landing page: links, the logo and buttons. */
 
 import Link from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
+import { writeClipboard } from "@/lib/clipboard";
 
 import { track } from "@/lib/posthog";
 
 import { logo, marks } from "../../../brand/marks";
 
 import styles from "./landing.module.css";
-import { BLOG, DOCS, GITHUB, NPM, SECURITY } from "./site";
+import { DOCS } from "./site";
 
 /** The logo mark picked in brand/marks.ts. */
 export function Mark({ className }: { className?: string }) {
@@ -58,7 +59,7 @@ export function Brackets({ tone = "light" }: { tone?: "light" | "amber" }) {
 
 export function DocsButton() {
   return (
-    <Link href={DOCS.quickstart} className={styles.primary}>
+    <Link href={DOCS.overview} className={styles.primary}>
       Read the docs
       <Arrow />
     </Link>
@@ -69,14 +70,10 @@ export function CopyCommand({ command }: { command: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   const copy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setState("copied");
-      track("install_command_copied", { command });
-    } catch {
-      // no clipboard access: say so, the command stays selectable
-      setState("failed");
-    }
+    const ok = await writeClipboard(command);
+    setState(ok ? "copied" : "failed");
+
+    if (ok) track("install_command_copied", { command });
 
     window.setTimeout(() => setState("idle"), 2000);
   }, [command]);
@@ -88,131 +85,5 @@ export function CopyCommand({ command }: { command: string }) {
         {state === "copied" ? "copied" : state === "failed" ? "select to copy" : "copy"}
       </span>
     </button>
-  );
-}
-
-export function Nav() {
-  return (
-    <header className={styles.navBar}>
-      <nav className={styles.nav} aria-label="Primary">
-        <Link href="/" className={styles.brand} aria-label="Sandbox SDK home">
-          <Mark className={styles.brandMark} />
-          <span>Sandbox SDK</span>
-        </Link>
-        <div className={styles.navLinks}>
-          <Link href={DOCS.quickstart}>Docs</Link>
-          <Link href={DOCS.providers}>Providers</Link>
-          <Link href={BLOG}>Blog</Link>
-          <a href={SECURITY} target="_blank" rel="noopener noreferrer">
-            Security
-          </a>
-        </div>
-        <a href={GITHUB} className={styles.navGithub} target="_blank" rel="noopener noreferrer">
-          <GithubMark />
-          GitHub
-        </a>
-      </nav>
-    </header>
-  );
-}
-
-/* 5 by 7 bitmap letters for the footer wordmark */
-const GLYPHS = {
-  S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
-  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-  N: ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
-  D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
-  B: ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
-  O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-  X: ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
-} as const satisfies Record<string, readonly string[]>;
-
-type GlyphLetter = keyof typeof GLYPHS;
-
-function isGlyphLetter(letter: string): letter is GlyphLetter {
-  return Object.hasOwn(GLYPHS, letter);
-}
-
-/** The rows of one letter, or none for a letter the wordmark has no glyph for. */
-function glyphRows(letter: string): readonly string[] {
-  return isGlyphLetter(letter) ? GLYPHS[letter] : [];
-}
-
-export function Wordmark({ text }: { text: string }) {
-  return (
-    <div className={styles.wordmark} aria-hidden="true">
-      {text.split("").map((ch, i) => (
-        <div key={i} className={styles.glyph}>
-          {glyphRows(ch).flatMap((row, y) =>
-            row
-              .split("")
-              .map((c, x) => (
-                <span key={`${x}-${y}`} className={c === "#" ? styles.on : undefined} />
-              )),
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function FooterLink({ href, children }: { href: string; children: ReactNode }) {
-  const external = href.startsWith("http");
-
-  return external ? (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ) : (
-    <Link href={href}>{children}</Link>
-  );
-}
-
-export function Footer() {
-  return (
-    <footer className={styles.footer}>
-      <div className={styles.footerTop}>
-        <div className={styles.footerBrand}>
-          <Link href="/" className={styles.brand}>
-            <Mark className={styles.brandMark} />
-            <span>Sandbox SDK</span>
-          </Link>
-          <p>
-            A TypeScript SDK for sandboxes on Docker, agentOS, E2B, Vercel, Daytona, Upstash,
-            Railway, Boat, Luxor, boxd, and Freestyle. MIT licensed, built by OpenCore.
-          </p>
-        </div>
-        <div className={styles.footerCol}>
-          <p className={styles.eyebrow}>Docs</p>
-          <FooterLink href={DOCS.start}>Quickstart</FooterLink>
-          <FooterLink href={DOCS.providers}>Providers</FooterLink>
-          <FooterLink href={DOCS.integrations}>Integrations</FooterLink>
-        </div>
-        <div className={styles.footerCol}>
-          <p className={styles.eyebrow}>Project</p>
-          <FooterLink href={GITHUB}>GitHub</FooterLink>
-          <FooterLink href={BLOG}>Blog</FooterLink>
-          <FooterLink href={SECURITY}>Security</FooterLink>
-          <FooterLink href={`${GITHUB}/releases`}>Releases</FooterLink>
-        </div>
-      </div>
-      <div className={styles.footerRow}>
-        {[
-          { label: "GitHub", href: GITHUB },
-          { label: "npm", href: NPM },
-          { label: "Docs", href: DOCS.quickstart },
-        ].map((l) => (
-          <FooterLink key={l.label} href={l.href}>
-            {l.label}
-            <Arrow />
-          </FooterLink>
-        ))}
-      </div>
-      <Wordmark text="SANDBOX" />
-      <div className={styles.footerBase}>
-        <span>2026 OpenCore</span>
-        <span>MIT License</span>
-      </div>
-    </footer>
   );
 }

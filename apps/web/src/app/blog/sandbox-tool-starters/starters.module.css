@@ -1,39 +1,15 @@
 /* Interactive starter generator layout, built on landing.module.css tokens. */
 
-.summary {
-  max-width: 70ch;
-  padding: 20px 22px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: #c7cdd6;
+.outcome {
+  color: var(--muted);
   font-size: 15px;
-  line-height: 1.65;
 }
-.summary p {
-  margin: 0;
+.outcome code {
+  color: var(--accent);
 }
-.summary ul {
-  margin: 12px 0 0;
-  padding-left: 1.25em;
-  list-style: disc;
-}
-.summary li + li {
-  margin-top: 6px;
-}
-.summary a {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: rgb(232 163 60 / 0.6);
-  text-underline-offset: 3px;
-}
-.summary a:hover {
-  text-decoration-color: var(--amber);
-}
-
 .toolSection {
   border-top: 1px solid var(--line);
-  padding: clamp(32px, 4.5vw, 56px) clamp(20px, 6vw, 72px);
+  padding: clamp(32px, 4.5vw, 56px) clamp(0px, 3vw - 16px, 48px);
 }
 
 .picker {
@@ -46,10 +22,7 @@
 .controls {
   display: grid;
   gap: 18px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  min-width: 0;
 }
 
 .group {
@@ -93,8 +66,8 @@
   color: var(--text);
 }
 .pill[aria-pressed="true"] {
-  border-color: var(--amber);
-  background: rgb(232 163 60 / 0.12);
+  border-color: var(--accent);
+  background: rgb(152 225 183 / 0.12);
   color: var(--text);
 }
 
@@ -115,18 +88,18 @@
 }
 .metaCard p {
   margin: 0;
-  color: #c7cdd6;
+  color: #cfcfd3;
   font-size: 14px;
   line-height: 1.55;
 }
 .metaCard a {
   color: var(--text);
   text-decoration: underline;
-  text-decoration-color: rgb(232 163 60 / 0.6);
+  text-decoration-color: rgb(152 225 183 / 0.6);
   text-underline-offset: 3px;
 }
 .metaCard a:hover {
-  text-decoration-color: var(--amber);
+  text-decoration-color: var(--accent);
 }
 
 .installRow {
@@ -149,13 +122,13 @@
 }
 
 .pmButton {
-  padding: 4px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--ink);
   color: var(--faint);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
   transition:
     border-color 150ms ease,
@@ -165,13 +138,16 @@
   color: var(--text);
 }
 .pmButton[aria-pressed="true"] {
-  border-color: var(--amber);
+  border-color: var(--accent);
   color: var(--text);
 }
 
 .installCommandWrap :global(button) {
   width: 100%;
   max-width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding-block: 10px;
   justify-content: space-between;
   gap: 12px;
   overflow-x: auto;
@@ -196,6 +172,7 @@
 }
 
 .codeTitle {
+  flex-wrap: wrap;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -220,15 +197,15 @@
   background: var(--ink);
   color: var(--text);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
   transition:
     border-color 150ms ease,
     color 150ms ease;
 }
 .copyButton:hover {
-  border-color: var(--amber);
-  color: var(--amber);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .codePre {
@@ -260,26 +237,9 @@
   font-size: 12.5px;
 }
 
-.toolBadge {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  padding: 2px 8px;
-  border: 1px solid rgb(232 163 60 / 0.45);
-  border-radius: 3px;
-  color: var(--amber);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
 @media (max-width: 720px) {
   .metaGrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .controls {
-    padding: 16px;
   }
 }
 
@@ -345,7 +305,24 @@
 }
 
 @media (max-width: 640px) {
+  .codePre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 16px 14px;
+    font-size: 13px;
+  }
+  .codePre code {
+    white-space: inherit;
+  }
+  .codeTitle {
+    display: contents;
+  }
+  .codeBadge {
+    order: 1;
+  }
   .installCommandWrap :global(button) {
+    font-size: 13px;
+    line-height: 1.65;
     flex-wrap: wrap;
     white-space: normal;
     text-align: left;

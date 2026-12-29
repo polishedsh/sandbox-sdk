@@ -17,6 +17,9 @@ Or install it in your project and run `npx sandbox-sdk` / `bunx sandbox-sdk`.
 
 | Command                                         | Purpose                                                                                      |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `sandbox-sdk replay <file> [--step N]`          | Read a session offline or show a single step, numbered from 1                                |
+| `sandbox-sdk workspaces list --dir <path>`      | List saves, checkpoints and damaged records                                                  |
+| `sandbox-sdk workspaces show <id> --dir <path>` | Inspect a finished checkpoint diff                                                           |
 | `sandbox-sdk doctor`                            | Check Node/Bun version, host `tar`, Docker reachability, credentials, and optional peer SDKs |
 | `sandbox-sdk providers`                         | List all built-in providers, peer packages, credential env vars, and readiness               |
 | `sandbox-sdk run [options] [--] <cmd...>`       | Create a sandbox, run a command, stream output, and clean up                                 |
@@ -33,6 +36,16 @@ sandbox-sdk providers --configured
 ```
 
 `doctor` checks whether optional peer SDKs are resolvable without importing or executing them, recognizes alternative credential sets (such as Daytona's `DAYTONA_API_KEY` or `DAYTONA_JWT_TOKEN` + `DAYTONA_ORGANIZATION_ID`), and never prints environment variable values. Pass `--help` after any command (`sandbox-sdk run --help`, `sandbox-sdk mcp --help`) for command-specific options. `sandbox-sdk mcp` handles `SIGINT` and `SIGTERM` cleanly even while stdin remains open, destroying ephemeral sandboxes before exit.
+
+## Offline inspection
+
+These commands accept `--json`. They read local data without connecting to a provider or executing recorded commands. Treat the output as private. See [Save, roll back and replay](/guides/workspaces) to create the records.
+
+```bash
+sandbox-sdk replay session.replay --step 2
+sandbox-sdk workspaces list --dir saves --json
+sandbox-sdk workspaces show "$CHANGE_ID" --dir saves
+```
 
 ## Run a command
 
@@ -57,7 +70,7 @@ The CLI refuses raw `--secret KEY=VALUE` flags because command-line arguments ar
 GITHUB_TOKEN=ghp_example sandbox-sdk run \
   --provider local \
   --secret-env GITHUB_TOKEN \
-  "git ls-remote https://github.com/opencoredev/sandbox-sdk.git"
+  "git ls-remote https://github.com/polishedsh/sandbox-sdk.git"
 ```
 
 If `NAME` is unset or empty, the CLI exits immediately with code `2`.

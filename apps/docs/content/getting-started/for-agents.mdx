@@ -1,0 +1,32 @@
+---
+title: For agents
+description: Find the right Sandbox SDK page, read it as Markdown, and verify examples offline.
+---
+
+## Find a page
+
+Start with [llms.txt](https://sandbox-sdk.app/docs/llms.txt). These docs cover `@opencoredev/sandbox-sdk` 1.x. Check the installed version in the project's lockfile. For older projects, read [Upgrade from 0.2](/upgrade-from-0-2) before changing imports.
+
+| Task                             | Markdown                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| Run the offline example          | [Quickstart](https://sandbox-sdk.app/docs/getting-started/quickstart.md)     |
+| Check runtimes and peer packages | [Installation](https://sandbox-sdk.app/docs/getting-started/installation.md) |
+| Choose a provider                | [Capabilities](https://sandbox-sdk.app/docs/reference/capabilities.md)       |
+| Look up a method                 | [Sandbox API](https://sandbox-sdk.app/docs/reference/sandbox.md)             |
+| Diagnose a failure               | [Errors](https://sandbox-sdk.app/docs/reference/errors.md)                   |
+
+## Read or copy Markdown
+
+Choose **Open Markdown** on any page or append `.md` to the page URL. The overview uses [index.md](https://sandbox-sdk.app/docs/index.md). **Copy as Markdown** copies the same file. Use [llms-full.txt](https://sandbox-sdk.app/docs/llms-full.txt) when you need all pages together.
+
+```sh title="Terminal"
+curl -fsSL https://sandbox-sdk.app/docs/getting-started/quickstart.md
+```
+
+Expect Markdown with a title, description, and TypeScript example. Cite the [HTML page](/getting-started/quickstart) when responding to a person.
+
+## Verify changes
+
+Run `bun example.ts` with `memory()` first. Expect `true Hi`. This checks the SDK calls and simulated file contents. It cannot verify Linux programs, isolation, or networking.
+
+Before using a real provider, confirm permission to create billable resources. Keep credentials on the server. Inspect `result.ok` for command failures and `SandboxError.code` for provider errors. [Clean up](/guides/cleanup) any machines you create.

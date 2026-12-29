@@ -21,13 +21,13 @@
   ],
   "homepage": "https://sandbox-sdk.app",
   "bugs": {
-    "url": "https://github.com/opencoredev/sandbox-sdk/issues"
+    "url": "https://github.com/polishedsh/sandbox-sdk/issues"
   },
   "license": "MIT",
   "author": "OpenCore",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/opencoredev/sandbox-sdk.git",
+    "url": "git+https://github.com/polishedsh/sandbox-sdk.git",
     "directory": "packages/sdk"
   },
   "bin": {
@@ -57,6 +57,14 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
+    },
+    "./workspaces": {
+      "types": "./dist/workspaces.d.ts",
+      "default": "./dist/workspaces.js"
+    },
+    "./replay": {
+      "types": "./dist/replay.d.ts",
+      "default": "./dist/replay.js"
     },
     "./tools": {
       "types": "./dist/tools.d.ts",

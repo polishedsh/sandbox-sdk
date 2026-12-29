@@ -1,0 +1,27 @@
+---
+interface Props {
+  route: string;
+}
+
+const { route } = Astro.props;
+const path = route === "/" ? "/index" : route;
+---
+
+<div class="markdown-actions">
+  <a href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}.md`} data-astro-reload>
+    Open Markdown
+  </a>
+</div>
+
+<script>
+  // Keep Blume's clipboard handling and status messages visible at every width.
+  function showCopyAction() {
+    const button = document.querySelector("[data-blume-copy-page]");
+
+    if (button) document.querySelector(".markdown-actions")?.append(button);
+  }
+
+  document.addEventListener("DOMContentLoaded", showCopyAction);
+
+  document.addEventListener("astro:page-load", showCopyAction);
+</script>

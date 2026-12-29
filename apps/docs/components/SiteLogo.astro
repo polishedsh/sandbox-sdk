@@ -1,0 +1,39 @@
+---
+import { navigation, GITHUB } from "../../web/src/app/(home)/site";
+import { initialStars } from "../../web/src/components/sdk-home/stars";
+import { icons } from "../../web/src/components/sdk-home/icons";
+---
+
+<a class="sdk-brand" href="/" data-astro-reload>
+  <img src="/docs/logo.svg" alt="" width="24" height="24"/>Sandbox SDK
+</a>
+<nav class="sdk-nav" aria-label="Main">
+  {navigation.map(({ href, label }) => (
+    <a href={href} data-astro-reload aria-current={label === "Docs" ? "location" : undefined}>{label}</a>
+  ))}
+</nav>
+<a class="sdk-stars" href={GITHUB} target="_blank" rel="noopener" aria-label={`Sandbox SDK on GitHub, ${initialStars.sandbox} stars`}>
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" set:html={icons.github} />
+  <span>GitHub</span>
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+    <path d="m12 2 3.1 6.3 7 1-5.1 5 1.2 7L12 18l-6.2 3.3 1.2-7-5.1-5 7-1z" />
+  </svg>
+  <span data-sh-stars="">{initialStars.sandbox}</span>
+</a>
+
+<script>
+  import { mountStars } from "../../web/src/components/sdk-home/stars";
+
+  let cleanup: (() => void) | undefined;
+
+  function refreshStars() {
+    cleanup?.();
+    const header = document.querySelector<HTMLElement>("[data-blume-header]");
+
+    if (header) cleanup = mountStars(header, "sandbox");
+  }
+
+  refreshStars();
+
+  document.addEventListener("astro:after-swap", refreshStars);
+</script>

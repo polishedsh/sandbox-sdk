@@ -6,7 +6,6 @@ import { STARTER_TOOL_META } from "@/lib/sandbox-tool-starters";
 import { socialImage } from "@/lib/shared";
 
 import landing from "../(home)/landing.module.css";
-import { Arrow, Footer, Nav } from "../(home)/parts";
 import styles from "./blog.module.css";
 
 export const metadata: Metadata = {
@@ -41,7 +40,7 @@ export default function BlogIndex() {
     name: BLOG_TITLE,
     description: BLOG_DESCRIPTION,
     url: `${SITE_URL}/blog`,
-    publisher: { "@type": "Organization", name: "OpenCore", url: SITE_URL },
+    publisher: { "@type": "Organization", name: "Polished", url: "https://polished.sh" },
     blogPost: posts.map((post) => ({
       "@type": "BlogPosting",
       headline: post.title,
@@ -57,7 +56,6 @@ export default function BlogIndex() {
         Skip to content
       </a>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
-      <Nav />
       <div className={landing.frame} id="content">
         <header className={styles.header}>
           <p className={landing.eyebrow}>Blog</p>
@@ -72,9 +70,6 @@ export default function BlogIndex() {
                 December 7, 2026
               </time>
               <p>{STARTER_TOOL_META.description}</p>
-              <span className={styles.arrow}>
-                <Arrow />
-              </span>
             </Link>
           </li>
           {posts.map((post) => (
@@ -85,14 +80,10 @@ export default function BlogIndex() {
                   {formatDate(post.published)}
                 </time>
                 <p>{post.description}</p>
-                <span className={styles.arrow}>
-                  <Arrow />
-                </span>
               </Link>
             </li>
           ))}
         </ul>
-        <Footer />
       </div>
     </main>
   );

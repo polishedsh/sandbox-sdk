@@ -5,7 +5,7 @@ description: Measure cold start, command latency, file transfer, previews, and S
 
 The repository has a benchmark harness in `bench/`. It creates real sandboxes on the providers you pick, times the same scenarios on each, and writes a report. Use it to compare providers from your own region and machine before you choose one.
 
-The harness lives in the repo, not in the npm package. Run it from a clone of [opencoredev/sandbox-sdk](https://github.com/opencoredev/sandbox-sdk).
+The harness lives in the repo, not in the npm package. Run it from a clone of [polishedsh/sandbox-sdk](https://github.com/polishedsh/sandbox-sdk).
 
 ## Run it
 
@@ -62,6 +62,6 @@ The harness destroys every sandbox it creates, even after a failure, and retries
 
 To record where you ran, set `BENCH_REGION_<PROVIDER>`, for example `BENCH_REGION_E2B=us-east`. It only labels the report and doesn't change where sandboxes are created.
 
-The full methodology and JSON schema are in [`bench/README.md`](https://github.com/opencoredev/sandbox-sdk/blob/main/bench/README.md).
+The full methodology and JSON schema are in [`bench/README.md`](https://github.com/polishedsh/sandbox-sdk/blob/main/bench/README.md).
 
 For published results across hosted providers, measured the same way on every run, see [AI Sandbox Bench](https://aisandboxbench.com/providers/).

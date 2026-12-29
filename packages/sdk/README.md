@@ -1,6 +1,6 @@
 # Sandbox SDK
 
-One TypeScript API for running code in a sandbox. The same `createSandbox`, `run`, `files`, `start`, and `preview` calls work on E2B, Daytona, Vercel, Upstash Box, Railway, Luxor, boxd, Freestyle, Superserve, Boat, Sandboxer, Docker on your machine, and an in-process fake for tests. Changing provider means changing one import.
+[Sandbox SDK](https://sandbox-sdk.app) by [Polished](https://polished.sh) gives you one TypeScript API for running code in a sandbox. The same `createSandbox`, `run`, `files`, `start`, and `preview` calls work on E2B, Daytona, Vercel, Upstash Box, Railway, Luxor, boxd, Freestyle, Superserve, Boat, Sandboxer, Docker on your machine, and an in-process fake for tests. Changing provider means changing one import.
 
 > **Coming from 0.2?** 1.0 changes the API. [Upgrade from 0.2](https://sandbox-sdk.app/docs/upgrade-from-0-2) walks through each change.
 
@@ -44,6 +44,16 @@ console.log(result.ok, result.stdout);
 ```
 
 `await using` deletes the sandbox when the scope ends, even if your code throws. A command that exits non-zero resolves with `ok: false`; it never throws.
+
+## Save a workspace and undo an edit
+
+These APIs require Sandbox SDK 1.8.0 or later. The examples below use Memory. For other compatible providers, stop writers during each capture, including `finish()`, and call `store.save(box, { quiescent: true })` and `store.begin(box, { quiescent: true })`.
+
+- **Persistence.** Call `store.save(box)` before expiry or destruction. Keep the ID and the private host directory. Recover files in a fresh sandbox, even from another process.
+- **Rollback.** Call `store.begin(box)` before an edit and `finish()` on the returned checkpoint afterward. Memory can undo the group unless a later write conflicts. On compatible providers, pause writers and recover the earlier files in a separate sandbox.
+- **Session replay.** Create a recorder with `createRecorder({ file })`, pass `recorder.onEvent` to one sandbox and call `await recorder.close()` when finished. Read the recording offline with `sandbox-sdk replay session.replay --step 1`. Replay never runs commands.
+
+Saves contain unencrypted workspace files. Keep secrets elsewhere. Processes, environment variables and installed system packages are outside the save. See the [workspace guide](https://sandbox-sdk.app/docs/guides/workspaces) and [runnable example](https://github.com/polishedsh/sandbox-sdk/tree/main/examples/getting-started).
 
 ## Switch providers with one variable
 
@@ -299,7 +309,7 @@ if (hasCapability(box, "snapshot")) {
 ### Git
 
 ```ts
-await box.git.clone("https://github.com/opencoredev/sandbox-sdk", { dir: "repo", depth: 1 });
+await box.git.clone("https://github.com/polishedsh/sandbox-sdk", { dir: "repo", depth: 1 });
 await box.git.commit("repo", { message: "Update docs", all: true });
 await box.git.push("repo", { token: process.env.GITHUB_TOKEN });
 ```
@@ -394,7 +404,7 @@ Measured on 2026-10-22 from one Linux host with `bench/scripts/sdk-overhead.ts`,
 
 - [Documentation](https://sandbox-sdk.app/docs): guides, provider pages, and the [error reference](https://sandbox-sdk.app/docs/reference/errors).
 - Write your own provider: implement `Provider` from `@opencoredev/sandbox-sdk/provider` and test it with `runConformance` from `@opencoredev/sandbox-sdk/testing`.
-- [Report an issue](https://github.com/opencoredev/sandbox-sdk/issues).
+- [Report an issue](https://github.com/polishedsh/sandbox-sdk/issues).
 - [Changelog](./CHANGELOG.md).
 
 ## License

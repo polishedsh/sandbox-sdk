@@ -1,25 +1,20 @@
-/*
- * Sandbox SDK docs theme.
- * Tokens are copied from the landing page (apps/web/src/app/(home)/landing.module.css):
- * ink page, one panel surface, hairline borders, square corners, and a single
- * amber accent for the current page, links, and code keywords.
- */
+/* Use the Sandbox SDK mark color for active links, navigation and code. */
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --sbx-bg: #0b0b0c;
+  --sbx-bg: #0a0a0a;
   --sbx-surface: #111214;
   --sbx-surface-2: #16171a;
   --sbx-ink: #ecebe8;
   /* long-form body text: the landing --text, eased toward --ink for reading */
-  --sbx-body: color-mix(in oklab, #ecebe8 82%, #0b0b0c);
-  --sbx-muted: #8d8e93;
+  --sbx-body: color-mix(in oklab, #ecebe8 82%, #0a0a0a);
+  --sbx-muted: #a0a0a6;
   --sbx-faint: #808289;
-  --sbx-line: #23252a;
+  --sbx-line: #27282a;
   --sbx-line-soft: #1a1b1f;
-  --sbx-accent: #e8a33c;
+  --sbx-accent: #98e1b7;
 
   --blume-background: var(--sbx-bg);
   --blume-foreground: var(--sbx-body);
@@ -27,14 +22,14 @@
   --blume-muted-foreground: var(--sbx-muted);
   --blume-border: var(--sbx-line);
   --blume-accent: var(--sbx-accent);
-  --blume-accent-foreground: #1a1206;
+  --blume-accent-foreground: #0b1911;
   --blume-action: var(--sbx-accent);
-  --blume-action-foreground: #1a1206;
+  --blume-action-foreground: #0b1911;
   --blume-code-background: var(--sbx-surface);
-  --blume-code-highlight: rgb(232 163 60 / 10%);
-  --blume-code-highlight-border: rgb(232 163 60 / 60%);
-  --blume-code-word: rgb(232 163 60 / 16%);
-  --blume-code-word-border: rgb(232 163 60 / 45%);
+  --blume-code-highlight: rgb(152 225 183 / 10%);
+  --blume-code-highlight-border: rgb(152 225 183 / 60%);
+  --blume-code-word: rgb(152 225 183 / 16%);
+  --blume-code-word-border: rgb(152 225 183 / 45%);
   --blume-code-add: rgb(120 200 140 / 10%);
   --blume-code-add-border: rgb(120 200 140 / 55%);
   --blume-code-remove: rgb(230 120 110 / 10%);
@@ -79,7 +74,7 @@ body {
 }
 
 ::selection {
-  background: rgb(232 163 60 / 28%);
+  background: rgb(152 225 183 / 28%);
   color: var(--sbx-ink);
 }
 
@@ -115,7 +110,7 @@ body {
 .prose :where(a):not(:where(.not-prose, .not-prose *, h1 a, h2 a, h3 a, h4 a)) {
   color: var(--sbx-ink);
   text-decoration-line: underline;
-  text-decoration-color: rgb(232 163 60 / 55%);
+  text-decoration-color: rgb(152 225 183 / 55%);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   transition: text-decoration-color 150ms ease;
@@ -125,11 +120,7 @@ body {
   text-decoration-color: var(--sbx-accent);
 }
 
-/*
- * Blockquotes carry notes like the beta banner on the overview, so they read
- * as plain text beside an amber rule: no italics, no curly quotes wrapped
- * around inline code.
- */
+/* Keep notes upright so inline code remains easy to read. */
 .prose :where(blockquote) {
   font-style: normal;
   font-weight: 400;
@@ -204,23 +195,7 @@ body {
   border-radius: 0 !important;
 }
 
-/* the header CTA reads as a quiet outlined link, not a filled pill */
-header a.bg-accent {
-  background: transparent;
-  color: var(--sbx-ink);
-  border: 1px solid var(--sbx-line);
-  font-weight: 500;
-  transition:
-    border-color 150ms ease,
-    color 150ms ease;
-}
-
-header a.bg-accent:hover {
-  opacity: 1;
-  border-color: var(--sbx-accent);
-}
-
-/* current page: amber tick on the left instead of a filled row */
+/* current page: mint tick on the left instead of a filled row */
 .blume-nav-link[aria-current="page"] {
   background: transparent;
   color: var(--sbx-ink);
@@ -282,4 +257,141 @@ article :where(td, th) img[src*="/integrations/"] {
 
 .provider-tabs [role="tab"][aria-selected="true"] {
   color: var(--sbx-ink);
+}
+
+.markdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  max-width: var(--blume-content-width);
+  margin: 0 auto 1rem;
+  font-size: 0.875rem;
+}
+
+.markdown-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-height: 2.5rem;
+  color: var(--sbx-body);
+}
+
+.markdown-actions :is(a, button):is(:hover, :focus-visible) {
+  color: var(--sbx-accent);
+}
+
+/* Keep Blume's search and drawer controls in the same row as the site identity. */
+[data-blume-header]:has(.sdk-brand) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  border-bottom: 1px solid var(--sbx-line);
+}
+[data-blume-header]:has(.sdk-brand) > div:first-child {
+  display: contents;
+}
+[data-blume-header]:has(.sdk-brand) > div:last-child {
+  grid-column: -2;
+}
+[data-blume-header]:has(.sdk-brand) > .flex-1 {
+  display: none;
+}
+.sdk-brand,
+.sdk-stars,
+.sdk-nav {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--sbx-ink);
+  font-weight: 500;
+}
+.sdk-brand {
+  justify-self: start;
+  font-size: 22px;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.sdk-nav {
+  gap: 32px;
+  color: var(--sbx-muted);
+  font-size: 15px;
+}
+.sdk-nav a {
+  line-height: 42px;
+}
+.sdk-nav [aria-current],
+.sdk-nav a:hover {
+  color: var(--sbx-ink);
+}
+.sdk-stars {
+  justify-self: end;
+  border-radius: 24px;
+  background: var(--sbx-ink);
+  color: var(--sbx-bg);
+  font-size: 14px;
+  padding: 0 15px;
+  height: 40px;
+}
+@media (max-width: 1023px) {
+  [data-blume-header]:has(.sdk-brand) {
+    grid-template-columns: auto 1fr auto auto auto;
+    gap: 6px;
+  }
+  .sdk-nav {
+    gap: 20px;
+  }
+  .sdk-brand {
+    font-size: 19px;
+    gap: 5px;
+  }
+  .sdk-stars span:first-of-type {
+    display: none;
+  }
+  .sdk-stars {
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 13px;
+    height: 36px;
+  }
+}
+@media (max-width: 780px) {
+  [data-blume-header]:has(.sdk-brand) {
+    grid-template-columns: auto 1fr auto auto;
+  }
+  html {
+    scroll-padding-top: 6.75rem;
+  }
+  [data-blume-header]:has(.sdk-brand) {
+    height: 6.25rem;
+    grid-template-rows: 3.5rem 2.75rem;
+    row-gap: 0;
+  }
+  .sdk-nav {
+    grid-column: 1/-1;
+    grid-row: 2;
+    font-size: 15px;
+    gap: clamp(14px, 5vw, 28px);
+    padding-inline: 4px;
+  }
+  [data-blume-tablist]:has([role="tab"]:nth-child(6)) {
+    padding-inline: 8px;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+@media (max-width: 380px) {
+  [data-blume-tab-panel] pre[data-language="bash"] code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  [data-blume-header]:has(.sdk-brand) {
+    padding-inline: 6px;
+    gap: 2px;
+  }
+  .sdk-brand {
+    font-size: 16px;
+  }
+  .sdk-stars svg:first-child {
+    display: none;
+  }
 }

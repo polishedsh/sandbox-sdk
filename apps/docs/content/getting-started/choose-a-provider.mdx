@@ -3,11 +3,9 @@ title: Choose a provider
 description: Decide where your sandboxes run. Build on Local (Docker) or Memory, then run the same code on E2B, Vercel Sandbox, or Daytona based on what your app needs.
 ---
 
-A provider is the company or tool that actually runs your sandboxes. Your code doesn't depend on the choice: every provider takes the same calls, so you can start with one and switch later by changing an import.
+Use [Memory](/providers/memory) to test your application logic. Switch to [Local](/providers/local) when you need real commands, or choose a hosted machine for deployment.
 
-That includes running an AI coding agent in Docker on your machine and in the cloud with the same code. [Local](/providers/local) runs each sandbox as a container through your own Docker Engine, and a cloud provider such as [E2B](/providers/e2b), [Daytona](/providers/daytona) or [Vercel Sandbox](/providers/vercel) runs the same `createSandbox`, `box.run` and `box.files` calls on hosted machines. The [Quickstart](/getting-started/quickstart) goes from memory to Docker to a cloud provider, changing only the provider. Local uses plain Docker containers, not Docker's own Sandboxes product, and a container is not a VM, so read [Local's limitations](/providers/local#limitations) before you run untrusted code with it. [Docker sandbox for AI agents](https://sandbox-sdk.app/blog/docker-sandbox-for-ai-agents) walks one agent from a local container to the cloud.
-
-Start with [Local](/providers/local) while you build and [Memory](/providers/memory) in unit tests. Neither needs an account. Pick a cloud provider when you deploy.
+The [Quickstart](/getting-started/quickstart) covers all three paths. Local uses ordinary Docker containers. Check [isolation limits](/providers/local#limitations) before running untrusted code. [Docker sandbox for AI agents](https://sandbox-sdk.app/blog/docker-sandbox-for-ai-agents) walks through the move from local development to the cloud.
 
 ## Pick by what you need
 
@@ -100,6 +98,16 @@ No machine. Files live in a map and commands run through handlers you write.
 
 </ProviderTab>
 </ProviderTabs>
+
+## Select a provider at runtime
+
+The [multi-provider example](https://github.com/polishedsh/sandbox-sdk/blob/main/examples/getting-started/src/multi-provider.ts) reads `SANDBOX_PROVIDER` and defaults to `memory`. From `examples/getting-started` in a checkout with dependencies and the SDK built, run the same task locally with Docker.
+
+```sh
+SANDBOX_PROVIDER=local bun src/multi-provider.ts
+```
+
+Dynamic imports load only the selected provider at runtime. If TypeScript reports `TS2307` for another provider's declarations, install its [peer package](/reference/capabilities#peer-packages) as a dev dependency or enable `skipLibCheck`.
 
 ## Things that differ between providers
 

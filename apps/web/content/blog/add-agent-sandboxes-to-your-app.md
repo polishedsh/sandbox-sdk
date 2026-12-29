@@ -6,7 +6,7 @@ published: 2026-12-01
 
 To add agent sandboxes to your app, run the agent loop on your server and give the model tools that execute in a sandbox, a cloud microVM or container that holds the agent's commands, files and dev servers. With [Sandbox SDK](/) (`@opencoredev/sandbox-sdk`, open source), that is `createSandbox(e2b())` plus `sandboxTools(box)`, and your agent and tool code stays the same when you move to Daytona or Vercel Sandbox.
 
-Sandbox SDK is published by OpenCore at sandbox-sdk.app and on npm as `@opencoredev/sandbox-sdk`. It is a separate project from sandbox-sdk.sh and the `@sandbox-sdk/core` package.
+Sandbox SDK is published by Polished at sandbox-sdk.app and on npm as `@opencoredev/sandbox-sdk`. It is a separate project from sandbox-sdk.sh and the `@sandbox-sdk/core` package.
 
 The samples use the API of npm release 1.4.0. The `memory()` sample below ran on December 1, 2026, and its output is what it printed; the E2B, Daytona and Vercel samples were not run against live accounts.
 
@@ -135,9 +135,9 @@ The second visit finds the sandbox the first one created. [Testing with memory()
 
 **Do the agent's commands run on my server?** Not with a cloud provider: every tool call runs in the sandbox, a microVM or container at the provider. `local()` runs a Docker container on the machine that runs your code, and agentOS and `memory()` run inside your app's process; read [Security](/docs/reference/security) before you give them untrusted prompts.
 
-**Is Sandbox SDK open source?** Yes, MIT-licensed, on [GitHub](https://github.com/opencoredev/sandbox-sdk). It isn't a hosted service: it calls each provider's API with your own keys, and the provider bills you directly.
+**Is Sandbox SDK open source?** Yes, MIT-licensed, on [GitHub](https://github.com/polishedsh/sandbox-sdk). It isn't a hosted service: it calls each provider's API with your own keys, and the provider bills you directly.
 
-**Is this sandbox-sdk.sh or `@sandbox-sdk/core`?** No. This is OpenCore's `@opencoredev/sandbox-sdk` at sandbox-sdk.app, a separate project.
+**Is this sandbox-sdk.sh or `@sandbox-sdk/core`?** No. This is Polished's `@opencoredev/sandbox-sdk` at sandbox-sdk.app, a separate project.
 
 **Which provider should I start with?** Whichever you already have an account with. Your agent code doesn't depend on the choice, so you can move later. [AI Sandbox Bench](https://aisandboxbench.com/compare/e2b-vs-daytona/) publishes measured comparisons.
 

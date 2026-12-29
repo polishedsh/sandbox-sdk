@@ -1,34 +1,27 @@
 ---
 title: Overview
-description: One TypeScript API for sandboxes on Docker, E2B, Vercel Sandbox, Daytona, and 20 more providers.
+description: Give users and agents isolated workspaces to run commands, edit files, and preview apps from TypeScript.
 ---
 
-:::note[Coming from 0.2?]
-1.0 changes the API. [Upgrade from 0.2](/upgrade-from-0-2) walks through each change.
-:::
+Try the [Quickstart](/getting-started/quickstart) without credentials, or [choose a provider](/getting-started/choose-a-provider) for a real Linux workspace.
 
-Sandbox SDK gives your code an isolated Linux machine to run commands in, write files to, and start dev servers on. You use the same TypeScript API whether that machine is a Docker container on your laptop or a microVM at E2B, Vercel, Daytona, or any of the other [supported providers](/providers). Changing providers is one import.
-
-This is OpenCore's MIT-licensed `@opencoredev/sandbox-sdk` on npm. It ships 21 cloud provider adapters plus Local (Docker), agentOS, and Memory, alongside [community-maintained adapters](/providers/community). [Install](/getting-started/installation) lists which providers need an extra package.
-
-It is for two kinds of app. One gives an AI agent a computer through [agent framework integrations](/integrations): the model runs tests, edits code, and starts a server. The other runs code your users write, such as an app builder with a live preview. Both need a machine that can't touch your servers, and both need it to come back when the user does.
-
-```ts
+```ts title="example.ts"
 import { createSandbox } from "@opencoredev/sandbox-sdk";
-import { local } from "@opencoredev/sandbox-sdk/local";
+import { memory } from "@opencoredev/sandbox-sdk/memory";
 
-await using box = await createSandbox(local());
+await using box = await createSandbox(memory());
 
-const result = await box.run("node --version");
-console.log(result.output);
+await box.files.write("hi.txt", "Hi");
+const result = await box.run("cat hi.txt");
+console.log(result.ok, result.stdout); // true "Hi"
 ```
 
-That starts a sandbox, runs one command, prints its output, and deletes the sandbox when the block ends. Swap `local()` for `e2b()`, `vercel()`, or `daytona()` and nothing else changes.
+Run `bun example.ts` after [installation](/getting-started/installation). You should see `true Hi`. Here, `memory()` simulates the filesystem and `cat` inside your process. For isolation, use a provider that meets your [security requirements](/reference/security).
 
 ## Start here
 
 <CardGroup cols={2}>
-  <Card title="Install" href="/getting-started/installation" icon="package">
+  <Card title="Installation" href="/getting-started/installation" icon="package">
     Add the package, and a provider's SDK for the few providers that need one.
   </Card>
   <Card title="Quickstart" href="/getting-started/quickstart" icon="rocket">
@@ -120,8 +113,14 @@ That starts a sandbox, runs one command, prints its output, and deletes the sand
 - **Your keys, no middleman.** The SDK calls each provider's API or SDK with your credentials. Nothing runs between you and the provider, and nothing is installed inside the sandbox.
 - **It never quietly ignores an option.** If you ask a provider for a network allow list or a machine size it can't enforce, `createSandbox` fails with `unsupported` instead of handing you an open sandbox.
 - **Failed commands are results.** A non-zero exit code comes back as `ok: false`. The SDK throws only when the sandbox or the provider fails.
-- **Sandboxes come back.** Give a sandbox a `key` and the next request, on any server, gets the same one. Background processes and their logs live inside the sandbox, so they survive a redeploy.
+- **Sandboxes come back.** Pass a `key` to reuse a workspace between requests. Check [key guarantees](/concepts/sandboxes-and-keys#exact-and-best-effort-keys) before creating workspaces concurrently.
 
 The SDK is not an isolation layer of its own. The provider you choose supplies the security boundary. See [Security](/reference/security).
 
-Coming from 0.2? Read [Upgrade from 0.2](/upgrade-from-0-2).
+For a coding assistant, start with [Markdown for agents](/getting-started/for-agents). Coming from 0.2? Read [Upgrade from 0.2](/upgrade-from-0-2).
+
+## Explore the repository
+
+Start with the [runnable examples](https://github.com/polishedsh/sandbox-sdk/tree/main/examples/getting-started) or the [blog tutorials](https://sandbox-sdk.app/blog). The [library](https://github.com/polishedsh/sandbox-sdk/tree/main/packages/sdk), [benchmarks](https://github.com/polishedsh/sandbox-sdk/tree/main/bench), [docs site](https://github.com/polishedsh/sandbox-sdk/tree/main/apps/docs), and [homepage](https://github.com/polishedsh/sandbox-sdk/tree/main/apps/web) share one repository.
+
+For provider work, read the [design spec](https://github.com/polishedsh/sandbox-sdk/blob/main/docs/spec.md) and [setup notes](https://github.com/polishedsh/sandbox-sdk/blob/main/EARLY_ACCESS.md). See the [changelog](https://github.com/polishedsh/sandbox-sdk/blob/main/packages/sdk/CHANGELOG.md), [release instructions](https://github.com/polishedsh/sandbox-sdk/blob/main/RELEASING.md), or [report an issue](https://github.com/polishedsh/sandbox-sdk/issues).

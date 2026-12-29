@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { HalftoneCanvas } from "@/components/halftone/halftone-canvas";
@@ -19,11 +18,10 @@ const SLIDES = Array.from({ length: N * COPIES }, (_, i) => i);
 interface Props {
   dots: HalftoneDots;
   brackets: ReactNode;
-  arrow: ReactNode;
 }
 
 /** The provider cards as an endless, scroll-snapped carousel. */
-export function ProvidersCarousel({ dots, brackets, arrow }: Props) {
+export function ProvidersCarousel({ dots, brackets }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   const [current, setCurrent] = useState(N + 1);
@@ -203,9 +201,9 @@ export function ProvidersCarousel({ dots, brackets, arrow }: Props) {
                 </p>
                 <p className={styles.cardLine}>{p.line}</p>
                 {p.kind === "launch" && (
-                  <Link href={p.href} className={styles.cardLink} tabIndex={isCurrent ? 0 : -1}>
-                    Provider guide {arrow}
-                  </Link>
+                  <a href={p.href} className={styles.cardLink} tabIndex={isCurrent ? 0 : -1}>
+                    Provider guide
+                  </a>
                 )}
               </div>
               {isCurrent ? (

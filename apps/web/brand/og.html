@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sandbox SDK</title>
+    <style>
+      @font-face {
+        font-family: Manrope;
+        font-weight: 500;
+        src: url(public/sdk-home/Manrope-Medium.woff2);
+      }
+      body {
+        margin: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        width: 1200px;
+        height: 630px;
+        background: #0a0a0a;
+        color: #e9e9e9;
+        font:
+          500 30px/1.4 Manrope,
+          sans-serif;
+        letter-spacing: -0.04em;
+      }
+      header {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      h1 {
+        font: inherit;
+        font-size: 82px;
+        line-height: 1.08;
+        letter-spacing: -0.056em;
+        margin: 46px 0 52px;
+        text-align: center;
+      }
+      span {
+        display: block;
+        color: #98e1b7;
+      }
+      footer {
+        font-size: 22px;
+        color: #aaaab0;
+        letter-spacing: -0.02em;
+      }
+      .art {
+        position: absolute;
+        z-index: -1;
+        bottom: 0;
+        width: 286px;
+        height: 286px;
+        object-fit: cover;
+      }
+      .left {
+        left: 0;
+        object-position: left;
+      }
+      .right {
+        right: 0;
+        object-position: right;
+      }
+    </style>
+  </head>
+  <body>
+    <header><img src="public/logo.svg" width="36" height="36" alt="" />Sandbox SDK</header>
+    <h1>Isolated workspaces<span>for users and agents.</span></h1>
+    <footer>sandbox-sdk.app</footer>
+    <img class="art left" src="public/sdk-home/sandbox.webp" alt="" />
+    <img class="art right" src="public/sdk-home/sandbox.webp" alt="" />
+  </body>
+</html>

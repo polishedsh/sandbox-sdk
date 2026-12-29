@@ -9,51 +9,31 @@ description: "Run E2B sandboxes from TypeScript with e2b(): commands, files, pau
 
 ## Install
 
-<Tabs hash={false}>
-  <Tab title="npm">
-
-```bash
+```package-install
 npm install @opencoredev/sandbox-sdk
 ```
 
-  </Tab>
-  <Tab title="pnpm">
-
-```bash
-pnpm add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-  <Tab title="yarn">
-
-```bash
-yarn add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-  <Tab title="bun">
-
-```bash
-bun add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-</Tabs>
-
-Set `E2B_API_KEY` on your server, and keep it out of browser bundles.
-
 ## Quickstart
 
-```ts
+Create an API key in the [E2B dashboard](https://e2b.dev/dashboard). Set `E2B_API_KEY` in your server environment. For local development, Bun loads a project `.env` file. Exclude it from Git and keep the key out of browser bundles.
+
+```bash title=".env"
+E2B_API_KEY=replace-with-your-key
+```
+
+This example starts a billable microVM and runs Python there.
+
+```ts title="example.ts"
 import { createSandbox } from "@opencoredev/sandbox-sdk";
 import { e2b } from "@opencoredev/sandbox-sdk/e2b";
 
 await using box = await createSandbox(e2b());
 const result = await box.run("python3 -c 'print(2 + 2)'");
-console.log(result.stdout);
+if (!result.ok) throw new Error(result.stderr);
+console.log(result.stdout.trim());
 ```
 
-This prints `4`. `await using` destroys the sandbox when the block ends.
+Run `bun example.ts`. It prints `4` and destroys the unkeyed sandbox on scope exit. If you get an [auth error](/reference/errors), check the key in the environment of the process running the script.
 
 ## What it supports
 

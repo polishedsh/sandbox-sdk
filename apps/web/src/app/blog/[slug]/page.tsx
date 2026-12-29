@@ -1,3 +1,4 @@
+import { DOCS } from "@/app/(home)/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +7,6 @@ import { BLOG_TITLE, SITE_URL, formatDate, getPost, getPosts, postUrl } from "@/
 import { socialImage } from "@/lib/shared";
 
 import landing from "../../(home)/landing.module.css";
-import { Footer, Nav } from "../../(home)/parts";
 import styles from "../blog.module.css";
 
 export const dynamicParams = false;
@@ -64,11 +64,11 @@ export default async function BlogPost({ params }: PageProps<"/blog/[slug]">) {
       image: `${SITE_URL}${socialImage.url}`,
       datePublished: post.published,
       dateModified: post.updated,
-      author: { "@type": "Organization", name: "OpenCore", url: SITE_URL },
+      author: { "@type": "Organization", name: "Polished", url: "https://polished.sh" },
       publisher: {
         "@type": "Organization",
-        name: "OpenCore",
-        url: SITE_URL,
+        name: "Polished",
+        url: "https://polished.sh",
         logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/sandbox-sdk-mark.png` },
       },
     },
@@ -89,7 +89,6 @@ export default async function BlogPost({ params }: PageProps<"/blog/[slug]">) {
         Skip to content
       </a>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
-      <Nav />
       <div className={landing.frame} id="content">
         <header className={styles.header}>
           <nav aria-label="Breadcrumb" className={`${landing.eyebrow} ${styles.crumbs}`}>
@@ -111,10 +110,9 @@ export default async function BlogPost({ params }: PageProps<"/blog/[slug]">) {
           <div className={styles.prose} dangerouslySetInnerHTML={{ __html: post.html }} />
           <p className={styles.next}>
             More guides on the <Link href="/blog">Sandbox SDK blog</Link>, or start with the{" "}
-            <Link href="/docs/getting-started/quickstart">quickstart</Link>.
+            <a href={DOCS.quickstart}>quickstart</a>.
           </p>
         </article>
-        <Footer />
       </div>
     </main>
   );

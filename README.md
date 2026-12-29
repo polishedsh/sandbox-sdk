@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://sandbox-sdk.app">
-    <img alt="Sandbox SDK. Sandboxes for your agents and your users. Run commands, edit files and serve previews with one TypeScript API on E2B, Vercel, Daytona, Upstash, Railway, Luxor, Docker, Freestyle, Superserve, boxd, Boat, Sandboxer, agentOS or your own provider." src="./.github/banner.png" width="100%" />
+    <img alt="Sandbox SDK by Polished. Isolated workspaces for users and agents." src="./.github/banner.png" width="100%" />
   </a>
 </p>
 
@@ -12,7 +12,7 @@
   <a href="./packages/sdk/CHANGELOG.md">Changelog</a>
 </p>
 
-Sandbox SDK gives your server-side TypeScript one API for creating sandboxes, running commands, editing files and serving previews. The same code runs on 21 cloud providers, including E2B, Daytona, Vercel Sandbox and Upstash Box, in Docker on your own machine, or in agentOS inside your Node.js process. Switching providers means changing one import.
+[Sandbox SDK](https://sandbox-sdk.app) by [Polished](https://polished.sh) gives your server-side TypeScript one API for creating sandboxes, running commands, editing files and serving previews. The same code runs on 21 cloud providers, including E2B, Daytona, Vercel Sandbox and Upstash Box, in Docker on your own machine, or in agentOS inside your Node.js process. Switching providers means changing one import.
 
 > [!NOTE]
 > Coming from 0.2? 1.0 changes the API. [Upgrade from 0.2](https://sandbox-sdk.app/docs/upgrade-from-0-2) walks through each change.
@@ -56,6 +56,16 @@ console.log(result.stdout); // "hello from the sandbox\n"
 
 `await using` deletes a sandbox created without a `key` when the scope ends, even if your code throws. With a `key`, it calls `close()` and leaves the sandbox running; call `destroy()` when you are done with it. A command that exits non-zero resolves with `ok: false` instead of throwing.
 
+## Save a workspace and undo an edit
+
+These APIs require Sandbox SDK 1.8.0 or later. The examples below use Memory. For other compatible providers, stop writers during each capture, including `finish()`, and call `store.save(box, { quiescent: true })` and `store.begin(box, { quiescent: true })`.
+
+- **Persistence.** Call `store.save(box)` before expiry or destruction. Keep the ID and the private host directory. Recover files in a fresh sandbox, even from another process.
+- **Rollback.** Call `store.begin(box)` before an edit and `finish()` on the returned checkpoint afterward. Memory can undo the group unless a later write conflicts. On compatible providers, pause writers and recover the earlier files in a separate sandbox.
+- **Session replay.** Create a recorder with `createRecorder({ file })`, pass `recorder.onEvent` to one sandbox and call `await recorder.close()` when finished. Read the recording offline with `sandbox-sdk replay session.replay --step 1`. Replay never runs commands.
+
+Saves contain unencrypted workspace files. Keep secrets elsewhere. Processes, environment variables and installed system packages are outside the save. See the [workspace guide](https://sandbox-sdk.app/docs/guides/workspaces) and [runnable example](https://github.com/polishedsh/sandbox-sdk/tree/main/examples/getting-started).
+
 ## What a sandbox can do
 
 | Task                                          | API                                                                                                        |
@@ -91,7 +101,7 @@ import { sandboxTools } from "@opencoredev/sandbox-sdk/ai";
 import { e2b } from "@opencoredev/sandbox-sdk/e2b";
 
 await using box = await createSandbox(e2b());
-await box.git.clone("https://github.com/opencoredev/sandbox-sdk", { dir: "app", depth: 1 });
+await box.git.clone("https://github.com/polishedsh/sandbox-sdk", { dir: "app", depth: 1 });
 
 const { text } = await generateText({
   model: "anthropic/claude-opus-5-5",
@@ -171,8 +181,8 @@ More on the [blog](https://sandbox-sdk.app/blog).
 | [`apps/web`](./apps/web)         | The landing page, and the logo and social images in [`apps/web/brand`](./apps/web/brand) |
 | [`docs`](./docs)                 | The design spec and adapter notes for contributors; user docs live in `apps/docs`        |
 
-[EARLY_ACCESS.md](./EARLY_ACCESS.md) has per-provider setup notes and known limits. Release steps are in [RELEASING.md](./RELEASING.md). Report bugs in [issues](https://github.com/opencoredev/sandbox-sdk/issues).
+[EARLY_ACCESS.md](./EARLY_ACCESS.md) has per-provider setup notes and known limits. Release steps are in [RELEASING.md](./RELEASING.md). Report bugs in [issues](https://github.com/polishedsh/sandbox-sdk/issues).
 
 ## License
 
-[MIT](./LICENSE) © OpenCore
+[MIT](./LICENSE)

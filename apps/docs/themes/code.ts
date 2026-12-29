@@ -1,7 +1,3 @@
-/**
- * Shiki theme for code blocks, using the landing page's code colours
- * (apps/web/src/app/(home)/landing.module.css, the .tk* classes and --panel).
- */
 import type { CodeTheme } from "blume/markdown";
 
 export const sandboxDark = {
@@ -15,7 +11,7 @@ export const sandboxDark = {
     { settings: { foreground: "#ecebe8" } },
     {
       scope: ["comment", "punctuation.definition.comment"],
-      settings: { foreground: "#808289", fontStyle: "italic" },
+      settings: { foreground: "#95979d", fontStyle: "italic" },
     },
     {
       scope: [
@@ -28,7 +24,7 @@ export const sandboxDark = {
         "keyword.operator.expression",
         "variable.language",
       ],
-      settings: { foreground: "#d8a35c" },
+      settings: { foreground: "#98e1b7" },
     },
     {
       scope: [
@@ -42,7 +38,7 @@ export const sandboxDark = {
     },
     {
       scope: ["constant.numeric", "constant.language", "constant.character"],
-      settings: { foreground: "#808289" },
+      settings: { foreground: "#95979d" },
     },
     {
       scope: ["punctuation", "meta.brace", "keyword.operator"],

@@ -1,22 +1,23 @@
 .page {
-  --ink: #0b0b0c;
+  --ink: #0a0a0a;
   --panel: #111214;
   --panel-2: #16171a;
   --line: #23252a;
   --line-soft: #1a1b1f;
-  --text: #ecebe8;
-  --muted: #8d8e93;
-  --faint: #808289;
-  --amber: #e8a33c;
+  --text: #e9e9e9;
+  --muted: #a0a0a6;
+  --faint: #aaaab0;
+  --accent: #98e1b7;
+  --amber: var(--accent);
   --green: #8fc79a;
   --red: #d98a7a;
-  --frame: 1280px;
+  --frame: 1000px;
   --gutter: clamp(20px, 4vw, 72px);
-  --sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --sans: "SDK Home Manrope", ui-sans-serif, system-ui, sans-serif;
   --mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
-  --pixel: var(--font-geist-pixel-square), var(--font-geist-mono), monospace;
+  --pixel: var(--sans);
 
-  min-height: 100dvh;
+  min-height: 60dvh;
   overflow-x: clip;
   color: var(--text);
   background: var(--ink);
@@ -99,8 +100,6 @@
   width: min(100% - 2 * var(--gutter), var(--frame));
   height: 64px;
   margin: 0 auto;
-  border-right: 1px solid var(--line);
-  border-left: 1px solid var(--line);
 }
 .brand {
   display: inline-flex;
@@ -160,8 +159,6 @@
   position: relative;
   width: min(100% - 2 * var(--gutter), var(--frame));
   margin: 0 auto;
-  border-right: 1px solid var(--line);
-  border-left: 1px solid var(--line);
 }
 
 .hatch {
@@ -205,8 +202,8 @@
 .display,
 .title {
   font-family: var(--pixel);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  letter-spacing: -0.04em;
   text-wrap: balance;
 }
 .display {

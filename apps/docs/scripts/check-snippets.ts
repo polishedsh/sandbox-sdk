@@ -16,6 +16,8 @@
  * Otherwise the workspace's second copy of `ai` gives snippets a different
  * `schemaSymbol` than the SDK's declarations, and valid tool maps fail to type-check.
  */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -30,6 +32,9 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { externalPackages } from "../../../packages/sdk/scripts/externals.ts";
+
+import { quickstart as homepage } from "../../web/src/app/(home)/quickstart.ts";
+import { buildAllStarters } from "../../web/src/lib/sandbox-tool-starters.ts";
 
 const docsDir = resolve(import.meta.dirname, "..");
 const contentDir = join(docsDir, "content");
@@ -257,3 +262,69 @@ if (failures > 0) {
 console.log(
   `snippets: ${total} snippet(s) on ${projects.length} page(s) type-check against ${mode}.`,
 );
+
+// Exercise the exact example through the package exports linked above.
+const example = join(outDir, "getting-started__quickstart", "example.ts");
+const quickstart = origins.get(example);
+
+assert(quickstart, "Quickstart needs a TypeScript fence titled example.ts");
+
+for (const page of ["index", "providers__memory"]) {
+  assert.equal(origins.get(join(outDir, page, "example.ts"))?.code, quickstart.code, page);
+}
+
+const output = execFileSync("bun", ["--no-install", "--no-env-file", "example.ts"], {
+  cwd: dirname(example),
+  encoding: "utf8",
+  timeout: 10_000,
+  env: { PATH: process.env.PATH },
+});
+
+assert.equal(homepage.code, quickstart.code.trimEnd(), "Homepage example drift");
+
+assert.equal(homepage.output, output.trimEnd(), "Homepage output drift");
+
+assert.equal(output, "true Hi\n", "Unexpected output from the in-memory sandbox");
+
+const quickstartPage = readFileSync(quickstart.file, "utf8");
+
+assert(quickstartPage.includes("bun example.ts\n"), "Missing Quickstart command");
+
+assert(quickstartPage.includes("```text\n" + output + "```"), "Quickstart output drift");
+
+console.log(`Quickstart (bun example.ts): ${output.trim()}`);
+
+// Type-check every generated starter, but only execute the offline memory variants.
+const starters = join(outDir, "agent-starters");
+
+mkdirSync(starters);
+
+writeFileSync(join(starters, "tsconfig.json"), tsconfig());
+
+const offline: string[] = [];
+
+for (const variants of Object.values(buildAllStarters())) {
+  for (const { framework, provider, code } of Object.values(variants)) {
+    const file = join(starters, `${framework}-${provider}.ts`);
+    writeFileSync(file, code);
+
+    if (provider === "memory") offline.push(file);
+  }
+}
+
+const check = typecheck(starters);
+
+assert.equal(check.status, 0, check.output);
+
+for (const file of offline) {
+  const result = execFileSync("bun", ["--no-install", "--no-env-file", file], {
+    cwd: starters,
+    encoding: "utf8",
+    timeout: 10_000,
+    env: { PATH: process.env.PATH },
+  });
+
+  assert.match(result, /hello from memory/, file);
+}
+
+console.log(`Agent starters type-checked. ${offline.length} memory examples passed.`);

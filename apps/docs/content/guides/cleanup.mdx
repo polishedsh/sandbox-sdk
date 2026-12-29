@@ -3,11 +3,15 @@ title: Clean up sandboxes
 description: "Clean up cloud sandboxes automatically, even when your code throws or your server crashes: provider limits, a scheduled reaper, labels, and what still runs."
 ---
 
-To clean up a sandbox automatically when your code throws, create it with `await using box = await createSandbox(provider)` from `@opencoredev/sandbox-sdk`. When the block exits, by returning or by throwing, a sandbox without a `key` is destroyed at the provider. That covers E2B, Daytona, Vercel Sandbox, Docker and every other provider the same way.
+Destroy temporary sandboxes on scope exit and set a deadline for any machine that could outlive your server.
 
-`await using` can't help when the process itself dies, or for a keyed sandbox, which is meant to outlive the request that made it. If your app forgets one, it keeps running, and cloud sandboxes cost money while they run. This guide sets up two layers of protection for those cases: limits the provider enforces on its own, and a reaper you run on a schedule.
+| Workspace          | What happens on scope exit with `await using`                              | What you need to do                                                       |
+| ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| New, without a key | The SDK destroys it, even if your function throws.                         | Set a provider timeout in case the process crashes.                       |
+| Keyed              | The SDK closes the handle. The machine can keep running and incur charges. | Call `await box.destroy()` when the user finishes.                        |
+| Used by a stream   | Returning from the handler ends the scope before the stream finishes.      | [Clean up when streaming ends](/integrations/ai-sdk#stream-to-a-chat-ui). |
 
-For what `close`, `destroy`, and `await using` do, see [Lifecycle and cleanup](/concepts/lifecycle-and-cleanup). For a route where a stream outlives the function body, see the [AI SDK streaming cleanup pattern](/integrations/ai-sdk#stream-to-a-chat-ui).
+A process crash can skip disposal. Use provider limits and a scheduled reaper as a backup. The examples below need [E2B server credentials](/providers/e2b) and can create billable resources. See [Lifecycle and cleanup](/concepts/lifecycle-and-cleanup) for disposal rules.
 
 ## 1. Label every sandbox
 

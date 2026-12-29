@@ -2,7 +2,8 @@
 # Renders the PNG logos, social images and README banner with agent-browser.
 # Needs agent-browser on PATH and the web app's dependencies installed.
 # Run `bun apps/web/brand/build.ts` first: the PNG logos are drawn from its SVGs.
-# Usage: apps/web/brand/render.sh [mark] [preview-dir]
+# Usage: apps/web/brand/render.sh --site-only (leave GitHub assets untouched)
+#   or apps/web/brand/render.sh [mark] [preview-dir]
 #   mark: a name from marks.ts (default: the `logo` there). With a preview dir,
 #   the social images go there instead of to their place in the repo, and the
 #   PNG logos are skipped.
@@ -14,16 +15,19 @@ mark="${1:-}"
 preview="${2:-}"
 fonts="$web/node_modules/geist/dist/fonts"
 port="${BRAND_PORT:-47677}"
-site="$(mktemp -d)"
+scratch="${TMPDIR:-$HOME/.t3/scratch}"
+mkdir -p "$scratch"
+site="$(mktemp -d "$scratch/sandbox-art.XXXXXXXX")"
+session="sandbox-brand-$$"
 server=""
 cleanup() {
   if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
-  agent-browser --session sandbox-sdk-brand close >/dev/null 2>&1 || true
+  agent-browser --session "$session" close >/dev/null 2>&1 || true
   rm -rf "${site:?}"
 }
 trap cleanup EXIT
 
-cp "$here/card.html" "$here/raster.html" "$site/"
+cp "$here/og.html" "$here/card.html" "$here/raster.html" "$site/"
 cp -r "$web/public" "$site/public"
 cp -r "$repo/apps/docs/public/integrations" "$site/integrations"
 mkdir -p "$site/fonts"
@@ -40,7 +44,7 @@ if ! kill -0 "$server" 2>/dev/null; then
   exit 1
 fi
 
-ab() { agent-browser --session sandbox-sdk-brand "$@"; }
+ab() { agent-browser --session "$session" "$@"; }
 base="http://127.0.0.1:$port"
 
 card() {
@@ -62,18 +66,28 @@ raster() {
   echo "$dest"
 }
 
-card og 1200 630 "$web/public/og-image.png"
-card social 1280 640 "$here/github-social-preview.png"
-# the README banner, at 2x with transparent rounded corners
-banner="$repo/.github/banner.png"
-if [ -n "$preview" ]; then banner="$preview/banner-${mark:-default}.png"; fi
-ab set viewport 1280 720 2 >/dev/null
-ab open "$base/card.html?card=banner&mark=$mark" >/dev/null
-ab wait '#card[data-ready="1"]' >/dev/null
-ab screenshot "#card" "$site/banner-square.png" >/dev/null
-raster /banner-square.png 2560 1440 "$banner" 40
-ab set viewport 1280 640 1 >/dev/null
-[ -n "$preview" ] && exit 0
+og="$web/public/og-image.png"
+if [ -n "$preview" ]; then og="$preview/og-${mark:-default}.png"; fi
+ab set viewport 1200 630 >/dev/null
+ab open "$base/og.html" >/dev/null
+ab wait --fn 'document.fonts.status === "loaded" && [...document.images].every(i => i.complete && i.naturalWidth)' >/dev/null
+ab screenshot "$og" >/dev/null
+echo "$og"
+
+if [ "$mark" != --site-only ]; then
+  card social 1280 640 "$here/github-social-preview.png"
+  # the README banner, at 2x with transparent rounded corners
+  banner="$repo/.github/banner.png"
+  if [ -n "$preview" ]; then banner="$preview/banner-${mark:-default}.png"; fi
+  ab set viewport 1280 720 2 >/dev/null
+  ab open "$base/card.html?card=banner&mark=$mark" >/dev/null
+  ab wait '#card[data-ready="1"]' >/dev/null
+  ab screenshot "#card" "$site/banner-square.png" >/dev/null
+  raster /banner-square.png 2560 1440 "$banner" 40
+  ab set viewport 1280 640 1 >/dev/null
+  [ -n "$preview" ] && exit 0
+
+fi
 
 cp "$web/public/og-image.png" "$web/public/brand/sandbox-sdk-og.png"
 raster /public/brand/sandbox-sdk-mark.svg 512 512 "$web/public/brand/sandbox-sdk-mark.png"

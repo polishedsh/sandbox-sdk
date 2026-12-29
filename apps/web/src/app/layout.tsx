@@ -9,6 +9,7 @@ import { socialImage } from "@/lib/shared";
 import { SCHEMA_IDS } from "./(home)/site";
 
 import "./global.css";
+import "@/components/sdk-home/footer.css";
 
 const siteUrl = "https://sandbox-sdk.app";
 
@@ -33,9 +34,9 @@ const jsonLd = JSON.stringify({
     {
       "@type": "Organization",
       "@id": SCHEMA_IDS.organization,
-      name: "OpenCore",
-      url: siteUrl,
-      sameAs: ["https://github.com/opencoredev"],
+      name: "Polished",
+      url: "https://polished.sh",
+      sameAs: ["https://github.com/polishedsh"],
     },
     {
       "@type": "SoftwareSourceCode",
@@ -43,9 +44,9 @@ const jsonLd = JSON.stringify({
       name: "Sandbox SDK",
       description,
       disambiguatingDescription:
-        "Sandbox SDK by OpenCore at sandbox-sdk.app, published on npm as @opencoredev/sandbox-sdk. A separate project from sandbox-sdk.sh and the @sandbox-sdk/core package.",
+        "Sandbox SDK by Polished at sandbox-sdk.app, published on npm as @opencoredev/sandbox-sdk. A separate project from sandbox-sdk.sh and the @sandbox-sdk/core package.",
       url: siteUrl,
-      codeRepository: "https://github.com/opencoredev/sandbox-sdk",
+      codeRepository: "https://github.com/polishedsh/sandbox-sdk",
       programmingLanguage: "TypeScript",
       runtimePlatform: "Node.js",
       license: "https://opensource.org/licenses/MIT",
@@ -80,8 +81,8 @@ export const metadata: Metadata = {
           ],
     apple: "/apple-icon.png",
   },
-  authors: [{ name: "OpenCore" }],
-  creator: "OpenCore",
+  authors: [{ name: "Polished" }],
+  creator: "Polished",
   category: "developer tools",
   keywords: [
     "TypeScript sandbox SDK",

@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import type { Metadata } from "next";
 
 import { BLOG_TITLE, SITE_URL } from "@/lib/blog";
 import {
@@ -12,8 +12,7 @@ import {
 import { socialImage } from "@/lib/shared";
 
 import landing from "../../(home)/landing.module.css";
-import { Footer, Nav } from "../../(home)/parts";
-import { SCHEMA_IDS } from "../../(home)/site";
+import { DOCS, SCHEMA_IDS } from "../../(home)/site";
 import blogStyles from "../blog.module.css";
 import { StarterPicker } from "./starter-picker";
 import styles from "./starters.module.css";
@@ -88,47 +87,19 @@ export default function SandboxToolStartersPage() {
         Skip to content
       </a>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
-      <Nav />
       <div className={landing.frame} id="content">
         <header className={`${blogStyles.header} ${styles.toolHeader}`}>
           <nav aria-label="Breadcrumb" className={`${landing.eyebrow} ${blogStyles.crumbs}`}>
             <Link href="/blog">Blog</Link>
           </nav>
-          <span className={styles.toolBadge}>Free starter tool</span>
           <h1 className={landing.title}>{STARTER_TOOL_META.title}</h1>
-          <div className={styles.summary}>
-            <p>
-              To give a TypeScript agent a sandbox across providers, create one with{" "}
-              <code>createSandbox</code> from <code>@opencoredev/sandbox-sdk</code> (OpenCore,
-              distinct from Cloudflare&apos;s <code>@cloudflare/sandbox</code> and{" "}
-              <code>sandbox-sdk.sh</code>) and pass <code>sandboxTools(box)</code> to your
-              framework. Every combination below is prebuilt for{" "}
-              <code>@opencoredev/sandbox-sdk</code> 1.5.0 with pinned peer ranges and exact
-              unsupported-option notes.
-            </p>
-            <ul>
-              <li>
-                <strong>Three framework adapters:</strong>{" "}
-                <Link href="/docs/integrations/ai-sdk">Vercel AI SDK</Link>,{" "}
-                <Link href="/docs/integrations/openai-agents">OpenAI Agents SDK</Link>, and{" "}
-                <Link href="/docs/integrations/mastra">Mastra</Link>.
-              </li>
-              <li>
-                <strong>Seven starter backends:</strong> E2B, Daytona, Vercel Sandbox, local Docker,
-                Upstash Box, Modal, and in-process <code>memory()</code> for zero-key tests (21
-                cloud adapters total on{" "}
-                <Link href="/docs/providers">the provider comparison page</Link>).
-              </li>
-              <li>
-                <strong>Strict option enforcement:</strong> any option a provider cannot enforce
-                throws <code>SandboxError</code> with code <code>unsupported</code> instead of
-                failing silently.
-              </li>
-            </ul>
-          </div>
+          <p className={landing.lede}>
+            Choose a framework and provider to copy a complete TypeScript example. Start with Memory
+            to read a file through the agent’s run tool without credentials.
+          </p>
           <p className={blogStyles.meta}>
-            <time dateTime={STARTER_TOOL_META.published}>December 7, 2026</time>
-            {" · @opencoredev/sandbox-sdk 1.5.0 · No Sandbox SDK account required"}
+            Updated <time dateTime={STARTER_TOOL_META.updated}>December 28, 2026</time>
+            {" · @opencoredev/sandbox-sdk 1.x"}
           </p>
         </header>
 
@@ -138,7 +109,7 @@ export default function SandboxToolStartersPage() {
 
         <article className={blogStyles.article}>
           <div className={`${blogStyles.prose} ${styles.wideProse}`}>
-            <h2>How do I give my Vercel AI SDK agent a sandbox to run shell commands?</h2>
+            <h2>Run shell commands with the Vercel AI SDK</h2>
             <p>
               Create a sandbox with <code>createSandbox</code> and pass{" "}
               <code>sandboxTools(box)</code> from <code>@opencoredev/sandbox-sdk/ai</code> into{" "}
@@ -204,7 +175,7 @@ export default function SandboxToolStartersPage() {
                     <tr key={item.id}>
                       <td>{item.bestFor}</td>
                       <td>
-                        <Link href={item.docsHref}>{item.label}</Link>
+                        <a href={item.docsHref}>{item.label}</a>
                       </td>
                       <td>
                         <code>{item.subpath}</code>
@@ -220,9 +191,8 @@ export default function SandboxToolStartersPage() {
             <h2>Provider starter matrix and unsupported options</h2>
             <p>
               Every row below comes from{" "}
-              <Link href="/docs/reference/capabilities">the provider capability reference</Link> and{" "}
-              <code>packages/sdk/package.json</code> in version 1.5.0. This page does not rank
-              providers by speed or price; check{" "}
+              <a href={DOCS.capabilities}>the provider capability reference</a> and{" "}
+              <code>packages/sdk/package.json</code> for the 1.x SDK. See{" "}
               <a href="https://aisandboxbench.com" target="_blank" rel="noopener noreferrer">
                 AI Sandbox Bench
               </a>{" "}
@@ -250,7 +220,7 @@ export default function SandboxToolStartersPage() {
                     <tr key={item.id}>
                       <td>{item.bestFor}</td>
                       <td>
-                        <Link href={item.docsHref}>{item.label}</Link>
+                        <a href={item.docsHref}>{item.label}</a>
                       </td>
                       <td>{item.extraPackage ? <code>{item.extraPackage}</code> : "None"}</td>
                       <td>{item.networkNone}</td>
@@ -277,11 +247,9 @@ export default function SandboxToolStartersPage() {
               How to add agent sandboxes to your app in TypeScript
             </Link>
             , browse the <Link href="/blog">Sandbox SDK blog</Link>, or follow the{" "}
-            <Link href="/docs/getting-started/quickstart">getting started walkthrough</Link>.
+            <a href={DOCS.quickstart}>getting started walkthrough</a>.
           </p>
         </article>
-
-        <Footer />
       </div>
     </main>
   );

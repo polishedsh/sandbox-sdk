@@ -3,49 +3,26 @@ title: Sandbox API
 description: Every export of @opencoredev/sandbox-sdk and every member of a sandbox handle, with parameters, defaults, and return types.
 ---
 
-<Tabs hash={false}>
-  <Tab title="npm">
+Use `createSandbox` to start a workspace or `connectSandbox` to attach to a known ID. Import the factory for your [provider](/providers) from its package subpath.
 
-```bash
+```package-install
 npm install @opencoredev/sandbox-sdk
 ```
 
-  </Tab>
-  <Tab title="pnpm">
-
-```bash
-pnpm add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-  <Tab title="yarn">
-
-```bash
-yarn add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-  <Tab title="bun">
-
-```bash
-bun add @opencoredev/sandbox-sdk
-```
-
-  </Tab>
-</Tabs>
-
-The root entry exports `createSandbox`, `validateCreateOptions`, `connectSandbox`, `listSandboxes`, `reapSandboxes`, `deleteSnapshot`, `buildTemplate`, `deleteTemplate`, `hasCapability`, `withRetry`, `SandboxError`, and the types on this page (including `SandboxEvent`). Providers live on subpaths: `/local`, `/agentos`, `/e2b`, `/vercel`, `/modal`, `/baseten`, `/daytona`, `/upstash`, `/railway`, `/boat`, `/sandboxer`, `/tenki`, `/superserve`, `/boxd`, `/freestyle`, `/instabox`, `/archil`, `/maritime`, `/microsandbox`, `/styne`, `/buddy`, `/agent37`, `/beam`, and `/memory`. Agent tools live on `/ai`, `/mastra`, `/openai`, and zero-dependency MCP on `/mcp`; framework-neutral Zod schemas live on `/tools`. The adapter contract is on `/provider`, the conformance suite on `/testing`, and the CLI ships as `sandbox-sdk` ([CLI reference](/reference/cli)).
+See [package exports](/getting-started/installation#what-the-package-exports) for tools, integrations, and adapter types.
 
 ## `createSandbox(provider, options?)`
 
-Creates a sandbox, or with `key`, finds the existing one first. Guide: [Sandboxes and keys](/concepts/sandboxes-and-keys).
+Creates a sandbox, or looks up a [keyed workspace](/concepts/sandboxes-and-keys) first. This example requires [E2B credentials](/providers/e2b) on the server.
 
-```ts
+```ts title="workspace.ts"
 import { createSandbox } from "@opencoredev/sandbox-sdk";
 import { e2b } from "@opencoredev/sandbox-sdk/e2b";
 
 await using box = await createSandbox(e2b(), { key: "user:123", timeoutMs: 60 * 60_000 });
 ```
+
+This keyed workspace stays available after the handle closes. [Destroy it](/guides/cleanup) when the user finishes.
 
 ### Parameters
 

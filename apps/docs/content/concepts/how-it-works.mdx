@@ -7,7 +7,7 @@ description: "How @opencoredev/sandbox-sdk works: a Node.js library with one ada
 
 Sandbox SDK is a library that runs in your server process. It has two layers: a core that gives you the API, and one small adapter per provider that talks to that provider's HTTP API or its own SDK. There is no hosted service in between and no agent installed in the sandbox.
 
-It is not Cloudflare's Sandbox SDK. Cloudflare's [`@cloudflare/sandbox`](https://developers.cloudflare.com/sandbox/reference/) works only on Cloudflare: your Worker starts a Cloudflare Container through a Durable Object, and the package provides helpers for the running container. OpenCore's `@opencoredev/sandbox-sdk` runs in your Node.js or Bun server, or [in a Worker with E2B](/integrations/cloudflare-workers), and drives sandboxes on other providers, such as E2B, Daytona, Vercel Sandbox, Modal, and Docker on your own machine, through one API. It has no built-in Cloudflare adapter.
+It is not Cloudflare's Sandbox SDK. Cloudflare's [`@cloudflare/sandbox`](https://developers.cloudflare.com/sandbox/reference/) works only on Cloudflare: your Worker starts a Cloudflare Container through a Durable Object, and the package provides helpers for the running container. Polished's `@opencoredev/sandbox-sdk` runs in your Node.js or Bun server, or [in a Worker with E2B](/integrations/cloudflare-workers), and drives sandboxes on other providers, such as E2B, Daytona, Vercel Sandbox, Modal, and Docker on your own machine, through one API. It has no built-in Cloudflare adapter.
 
 ```mermaid
 flowchart LR
@@ -70,4 +70,4 @@ Yes, with [E2B](/providers/e2b). The sandbox runs at E2B and your Worker control
 
 ### Is sandbox-sdk.app the same project as sandbox-sdk.sh?
 
-No. sandbox-sdk.app documents OpenCore's MIT-licensed `@opencoredev/sandbox-sdk`. sandbox-sdk.sh is a separate project with its own `@sandbox-sdk/core` package.
+No. sandbox-sdk.app documents Polished's MIT-licensed `@opencoredev/sandbox-sdk`. sandbox-sdk.sh is a separate project with its own `@sandbox-sdk/core` package.

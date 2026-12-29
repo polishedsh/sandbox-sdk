@@ -38,6 +38,7 @@ import { makeFiles, removeIfPresent } from "./files.js";
 import { guardNativeApi } from "./native.js";
 import { makeGit } from "./git.js";
 import { registerToolRedactor } from "./tool-security.js";
+import { registerLiveHandle } from "./live-handle.js";
 import {
   defaultWaitTimeoutMs,
   makeProcesses,
@@ -1041,6 +1042,15 @@ export async function makeHandle<N>(
         }),
     });
   registerToolRedactor(box, redactor);
+  registerLiveHandle(box, {
+    provider,
+    id: info.id,
+    redactor,
+    files: internalFiles,
+    knowsSecrets: created || recoverSecrets,
+    ready: guard,
+    isOpen: () => !closed && !destroyed,
+  });
   attachHandle(provider, info.id);
   holding = true;
 

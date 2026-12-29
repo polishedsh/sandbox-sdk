@@ -1,0 +1,21 @@
+---
+import { projectLinks } from "../../web/src/app/(home)/site";
+import { linkProps, markUrl, sdks, sdkSlugs } from "../../web/src/components/sdk-home/sdks";
+import "../../web/src/components/sdk-home/footer.css";
+---
+
+<footer data-sdk-footer="">
+  <nav aria-label="Project">
+    <a href="/" data-astro-reload><img src="/docs/logo.svg" alt="" width="18" height="18" />Sandbox SDK</a>
+    {projectLinks.map(({ href, label }) => <a {...linkProps(href)} data-astro-reload>{label}</a>)}
+  </nav>
+  <nav aria-label="Other SDKs">
+    <span>Other SDKs</span>
+    {sdkSlugs.filter(id => id !== "sandbox").map(id => (
+      <a {...linkProps(sdks[id].href)}>
+        <img src={markUrl(id)} alt="" width="18" height="18" />{sdks[id].name}
+      </a>
+    ))}
+    <small>© 2026 Polished · MIT License</small>
+  </nav>
+</footer>

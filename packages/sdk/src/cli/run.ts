@@ -43,7 +43,16 @@ export interface CliIo {
   readonly checkDocker?: () => Promise<boolean>;
 }
 
-const COMMANDS = ["doctor", "providers", "run", "exec", "list", "mcp"] as const;
+const COMMANDS = [
+  "doctor",
+  "providers",
+  "run",
+  "exec",
+  "list",
+  "mcp",
+  "replay",
+  "workspaces",
+] as const;
 
 type Command = (typeof COMMANDS)[number];
 
@@ -58,6 +67,8 @@ const VALUE_FLAGS = [
   "root",
   "allow",
   "deny",
+  "dir",
+  "step",
 ] as const;
 
 type ValueFlag = (typeof VALUE_FLAGS)[number];
@@ -130,6 +141,8 @@ const COMMAND_FLAGS: Record<Command, ReadonlySet<string>> = {
     "help",
     "version",
   ]),
+  replay: new Set(["step", "json", "help", "version"]),
+  workspaces: new Set(["dir", "json", "help", "version"]),
 };
 
 const HELP = `Usage: sandbox-sdk <command> [options]
@@ -141,6 +154,8 @@ Commands:
   exec [options] <id> [--] <cmd...>  Connect to an existing sandbox and run a command
   list [options]                List sandboxes created by Sandbox SDK
   mcp [options]                 Serve Sandbox SDK tools over MCP stdio (stdout is protocol-only)
+  replay <file> [--step N]      Step through a recorded session offline
+  workspaces list|show <id>     Inspect saved workspaces and changes offline
 
 Global options:
   -v, --version                 Show package version
@@ -148,7 +163,7 @@ Global options:
 
 Shared command options:
   --provider <name>             Provider name (doctor, run, exec, list, mcp; SANDBOX_PROVIDER for run, exec, list, mcp)
-  --json                        Print machine-readable JSON (doctor, providers, run, exec, list)
+  --json                        Print machine-readable JSON (doctor, providers, run, exec, list, replay, workspaces)
 
 Providers options:
   --configured                  Show only providers whose credentials are set
@@ -178,6 +193,12 @@ MCP options:
   --allow <t1,t2>               Allowed MCP tool names (comma-separated)
   --deny <t1,t2>                Denied MCP tool names (comma-separated)
 
+Replay options:
+  --step <n>                    Show one frame, starting at 1
+
+Workspaces options:
+  --dir <dir>                   Directory passed to workspaceStore
+
 Command quoting:
   Options must come before the command; everything after the first command word is passed to it verbatim.
   A single positional argument is passed to the sandbox shell as written ("echo hi && pwd").
@@ -192,6 +213,8 @@ const COMMAND_HELP: Record<Command, string> = {
   run: `Usage: sandbox-sdk run --provider <name> [options] [--] <command...>\n\nOptions must appear before the command; everything after the first command word is passed verbatim.\n\nOptions:\n  --key <key>            Reuse or create a keyed sandbox (leaves it running)\n  --keep                 Close instead of destroying the sandbox on exit\n  --cwd <dir>            Working directory inside the sandbox\n  --timeout-ms <ms>      Command timeout in milliseconds\n  --env KEY=VALUE        Environment variable (repeatable; not redacted, do not pass secrets)\n  --secret-env NAME      Inject host env NAME as a redacted secret (repeatable)\n  --network all|none     Network policy\n  --size small|medium|large  Machine size preset\n  --json                 Print machine-readable JSON\n`,
   exec: `Usage: sandbox-sdk exec --provider <name> [options] <sandbox-id> [--] <command...>\n\nOptions must appear before the command; everything after the first command word is passed verbatim.\n\nOptions:\n  --cwd <dir>            Working directory inside the sandbox\n  --timeout-ms <ms>      Command timeout in milliseconds\n  --env KEY=VALUE        Command environment variable (repeatable; not redacted, do not pass secrets)\n  --secret-env NAME      Inject host env NAME into command and redact it (repeatable)\n  --json                 Print machine-readable JSON\n`,
   mcp: `Usage: sandbox-sdk mcp --provider <name> [options]\n\nServe Sandbox SDK tools over MCP stdio (stdout carries JSON-RPC frames only).\n\nOptions:\n  --key <key>            Reuse or create a keyed sandbox\n  --id <sandbox-id>      Connect to an existing sandbox\n  --network all|none     Network policy (when creating a new sandbox)\n  --secret-env NAME      Inject host env NAME as a redacted secret (repeatable)\n  --root <dir>           File tool root directory (default: /workspace)\n  --allow <t1,t2>        Allowed tool names (comma-separated)\n  --deny <t1,t2>         Denied tool names (comma-separated)\n  --timeout-ms <ms>      Default tool run timeout in milliseconds\n`,
+  replay: `Usage: sandbox-sdk replay <file> [--step N] [--json]\n\nShow a session recorded with createRecorder. It reads the file only and never runs a command. Recordings hold outcomes and timing, not commands, output or paths.\n\nOptions:\n  --step <n>  Show one frame, starting at 1\n  --json      Print machine-readable JSON\n`,
+  workspaces: `Usage: sandbox-sdk workspaces list --dir <dir> [--json]\n       sandbox-sdk workspaces show <change-id> --dir <dir> [--json]\n\nList what a workspaceStore holds, or show the diff of one finished change. It only reads the directory.\n`,
 };
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
@@ -946,6 +969,72 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         } finally {
           await box.close();
         }
+      }
+
+      case "replay": {
+        const [file, ...extra] = args.positionals;
+
+        if (file === undefined || extra.length)
+          throw new UsageError("Usage: sandbox-sdk replay <file> [--step N] [--json]");
+        const step = parsePositiveInt(args.values.step, "step");
+        const { openReplay } = await import("../replay.js");
+        const replay = await openReplay(file);
+        const total = replay.frames.length;
+        const frames = step === undefined ? replay.frames : replay.frames.slice(step - 1, step);
+
+        if (step !== undefined && !frames.length)
+          throw new UsageError(
+            `--step ${step} is past the last frame. The recording has ${total}.`,
+          );
+
+        const { formatFrame } = await import("./offline.js");
+
+        const text = args.flags.json
+          ? `${JSON.stringify({ ending: replay.ending, total, frames }, null, 2)}\n`
+          : [`${total} frames, ${replay.ending}\n`, ...frames.map(formatFrame)].join("");
+
+        await writeOut(text);
+
+        return 0;
+      }
+
+      case "workspaces": {
+        const [action, id, ...extra] = args.positionals;
+        const dir = args.values.dir;
+
+        if (
+          dir === undefined ||
+          extra.length ||
+          !(action === "list" ? id === undefined : action === "show" && id !== undefined)
+        )
+          throw new UsageError(
+            "Usage: sandbox-sdk workspaces list --dir <dir>, or workspaces show <change-id> --dir <dir>",
+          );
+
+        const { workspaceStore } = await import("../workspaces.js");
+        const { formatChange, formatStore } = await import("./offline.js");
+        const store = workspaceStore({ dir });
+
+        if (id === undefined) {
+          const listing = await store.list();
+          await writeOut(
+            args.flags.json
+              ? `${JSON.stringify(listing, null, 2)}\n`
+              : stripVtSequences(formatStore(listing)),
+          );
+
+          // Damaged entries are listed, and scripts see them in the exit code.
+          return listing.damaged.length ? 1 : 0;
+        }
+
+        const change = await store.inspect(id);
+        await writeOut(
+          args.flags.json
+            ? `${JSON.stringify(change, null, 2)}\n`
+            : stripVtSequences(formatChange(change)),
+        );
+
+        return 0;
       }
 
       case "mcp": {

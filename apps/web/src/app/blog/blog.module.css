@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: clamp(48px, 7vw, 96px) clamp(20px, 6vw, 72px) clamp(40px, 5vw, 64px);
+  padding: clamp(48px, 7vw, 96px) clamp(0px, 3vw - 16px, 48px) clamp(40px, 5vw, 64px);
 }
 .header h1 {
   max-width: 22ch;
@@ -44,7 +44,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px 32px;
-  padding: 32px clamp(20px, 6vw, 72px);
+  padding: 32px clamp(0px, 3vw - 16px, 48px);
   transition: background-color 150ms ease;
 }
 .item a:hover {
@@ -69,15 +69,6 @@
   padding-top: 4px;
   white-space: nowrap;
 }
-.item .arrow {
-  grid-column: 2;
-  justify-self: end;
-  color: var(--faint);
-  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.item a:hover .arrow {
-  transform: translateX(3px);
-}
 
 /* ---------- article ---------- */
 
@@ -85,11 +76,11 @@
 
 .article {
   border-top: 1px solid var(--line);
-  padding: clamp(40px, 5vw, 64px) clamp(20px, 6vw, 72px) clamp(56px, 7vw, 96px);
+  padding: clamp(40px, 5vw, 64px) clamp(0px, 3vw - 16px, 48px) clamp(56px, 7vw, 96px);
 }
 .article .prose {
   max-width: 70ch;
-  color: #c7cdd6;
+  color: #cfcfd3;
   font-size: 16px;
   line-height: 1.7;
 }
@@ -99,7 +90,7 @@
 .article .prose h2 {
   margin-top: 2.4em;
   color: var(--text);
-  font-family: var(--pixel);
+  font-family: var(--sans);
   font-size: clamp(24px, 2.4vw, 30px);
   font-weight: 400;
   letter-spacing: -0.01em;
@@ -120,12 +111,12 @@
 .article .prose a {
   color: var(--text);
   text-decoration: underline;
-  text-decoration-color: rgb(232 163 60 / 0.6);
+  text-decoration-color: rgb(152 225 183 / 0.6);
   text-underline-offset: 3px;
   transition: text-decoration-color 150ms ease;
 }
 .article .prose a:hover {
-  text-decoration-color: var(--amber);
+  text-decoration-color: var(--accent);
 }
 .article .prose strong {
   color: var(--text);
@@ -215,7 +206,7 @@
 .article .next a {
   color: var(--text);
   text-decoration: underline;
-  text-decoration-color: rgb(232 163 60 / 0.6);
+  text-decoration-color: rgb(152 225 183 / 0.6);
   text-underline-offset: 3px;
 }
 
@@ -228,12 +219,10 @@
     grid-column: 1;
     padding-top: 0;
   }
-  .item .arrow {
-    display: none;
-  }
+
   .article .prose pre {
-    margin-right: calc(-1 * clamp(20px, 6vw, 72px));
-    margin-left: calc(-1 * clamp(20px, 6vw, 72px));
+    margin-right: calc(-1 * clamp(0px, 3vw - 16px, 48px));
+    margin-left: calc(-1 * clamp(0px, 3vw - 16px, 48px));
     border-right: 0;
     border-left: 0;
     border-radius: 0;

@@ -7,14 +7,11 @@ import { memory } from "@opencoredev/sandbox-sdk/memory";
 // `await using` destroys the sandbox when this module finishes, even on a throw.
 await using box = await createSandbox(memory());
 
-console.log(`created ${box.provider} sandbox ${box.id}`);
+await box.files.write("hi.txt", "Hi");
 
-// Files. Relative paths resolve against /workspace.
-await box.files.write("hello.txt", "hello from the sandbox\n");
+const result = await box.run("cat hi.txt");
 
-const result = await box.run("cat hello.txt");
-
-console.log(`run: ok=${result.ok} stdout=${JSON.stringify(result.stdout)}`);
+console.log(result.ok, result.stdout); // true "Hi"
 
 // A non-zero exit is a result, not an exception.
 const failed = await box.run("exit 3");

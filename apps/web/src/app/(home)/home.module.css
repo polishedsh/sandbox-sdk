@@ -1,0 +1,131 @@
+.skip {
+  position: fixed;
+  z-index: 5;
+  inset: 12px auto auto 12px;
+  padding: 8px 12px;
+  background: white;
+  color: black;
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.providers,
+.guides {
+  margin-top: 56px;
+}
+.heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-bottom: 18px;
+}
+.heading h2,
+.guides h2 {
+  font-size: clamp(25px, 3vw, 31px);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  margin-right: auto;
+}
+.heading a,
+.guides a,
+.providers summary {
+  color: var(--sh-accent);
+  font-size: 15px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.heading a:hover,
+.guides a:hover,
+.providers summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.choices,
+.guides div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 40px;
+}
+.choices a {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--sh-line);
+}
+.choices strong {
+  font-weight: 500;
+}
+.choices span {
+  font-size: 15px;
+  color: #c2c2c9;
+}
+.choices a:hover strong {
+  color: var(--sh-accent);
+}
+.providers summary {
+  padding: 13px 0;
+  border-top: 1px solid var(--sh-line);
+  width: 100%;
+}
+.providers summary::marker {
+  font-size: 12px;
+}
+.guides {
+  margin-top: 40px;
+}
+.guides div {
+  margin: 18px 0;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 24px;
+}
+.guides a {
+  border-top: 1px solid var(--sh-line);
+  padding: 13px 0;
+  color: var(--sh-fg);
+}
+.guides a:hover {
+  color: var(--sh-accent);
+}
+@media (max-width: 910px) {
+  .heading h2 {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .choices,
+  .guides div {
+    column-gap: 22px;
+  }
+  .choices a {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+  .guides div {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 590px) {
+  .providers,
+  .guides {
+    margin-top: 36px;
+  }
+  .choices {
+    grid-template-columns: 1fr;
+  }
+  .choices a {
+    grid-template-columns: minmax(90px, 30%) 1fr;
+    gap: 10px;
+    padding: 12px 0;
+  }
+  .heading a {
+    font-size: 14px;
+  }
+  .heading {
+    gap: 8px 14px;
+  }
+}

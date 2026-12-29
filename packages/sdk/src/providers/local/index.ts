@@ -262,7 +262,7 @@ export function local(options: LocalOptions = {}): LocalProvider {
   const node = (id: string, script: string, args: string[] = [], stdin?: string) =>
     raw(id, ["node", "-e", script, ...args], stdin);
 
-  const statScript = `const fs=require('fs'); const p=require('path'); const stat=x=>{const s=fs.lstatSync(x);return {path:x,type:s.isSymbolicLink()?'symlink':s.isDirectory()?'directory':'file',size:s.size,modifiedAt:s.mtimeMs,mode:s.mode&0o7777}};`;
+  const statScript = `const fs=require('fs'); const p=require('path'); const stat=x=>{const s=fs.lstatSync(x);return {path:x,type:s.isSymbolicLink()?'symlink':s.isDirectory()?'directory':s.isFile()?'file':'special',size:s.size,modifiedAt:s.mtimeMs,mode:s.mode&0o7777}};`;
 
   function fileInfo(value: DockerJson): FileInfo {
     const item = object(value);

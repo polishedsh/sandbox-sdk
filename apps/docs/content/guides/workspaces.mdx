@@ -1,0 +1,105 @@
+---
+title: Save, roll back and replay
+description: Save files before a sandbox expires, undo an agent edit and step through recorded events offline.
+---
+
+A sandbox can expire while you're away. Call `save()` while it's alive and wait for the save to finish. You can then destroy the sandbox, restart your app, and recover the project on a new machine. Nothing saves or records automatically.
+
+The `/workspaces` and `/replay` imports and offline CLI commands require `@opencoredev/sandbox-sdk` **1.8.0 or later**. Version 1.7.0 does not include them.
+
+## Save before shutdown
+
+Use a private, persistent host directory outside the sandbox, outside your checkout, and accessible only to your app. Keep the returned ID with your project's metadata.
+
+```ts
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { memory } from "@opencoredev/sandbox-sdk/memory";
+import { workspaceStore } from "@opencoredev/sandbox-sdk/workspaces";
+
+const store = workspaceStore({ dir: join(homedir(), ".sandbox-sdk", "projects") });
+const provider = memory();
+const box = await createSandbox(provider);
+await box.files.write("src/message.txt", "hello");
+const saved = await store.save(box, { label: "first draft" });
+await box.destroy();
+
+// This also works in another process with the same directory and saved.id.
+const { box: fresh } = await store.recover(provider, saved.id);
+try {
+  console.log(await fresh.files.read("src/message.txt"));
+} finally {
+  await fresh.destroy();
+}
+```
+
+A save includes regular files, binary content, directories and available permission bits under `/workspace`. Provider internals are excluded. Environment variables, processes, installed system packages, file timestamps and changes since your last save disappear with the machine. If a save fails, keep the sandbox alive and retry. Expiry before the first completed save leaves nothing to recover.
+
+The default limit is 64 MiB of file data per capture. You can set `maxBytes` on the store. Links, special files and detected credentials can cause the entire capture to fail. Saves and checkpoints contain **unencrypted file contents**. Detection can reject examples with placeholder passwords and miss secrets such as short unquoted assignments. Keep sensitive data outside the workspace, protect the host directory and remove old records when you no longer need them. Checksums detect damage. Only read records from trusted sources.
+
+## Review one agent edit
+
+```ts
+import type { Sandbox } from "@opencoredev/sandbox-sdk";
+import type { WorkspaceStore } from "@opencoredev/sandbox-sdk/workspaces";
+
+async function review(box: Sandbox, store: WorkspaceStore) {
+  // Stop other writers before capturing either version.
+  const edit = await store.begin(box, { label: "Update greeting", quiescent: true });
+  await box.files.write("src/message.txt", "welcome");
+  const change = await edit.finish();
+  console.log(change.changes);
+  return change.id;
+}
+```
+
+Pause other writers. The checkpoint compares the two captures. It includes net changes from all writers. An edit that was undone before `finish()` leaves no difference. Use `store.inspect(id)` later to read the diff. Text patches include both complete versions. Use `store.list()` to find saves, open and finished checkpoints and damaged records.
+
+- With Memory, `await store.undo(box, id)` reverses additions, modifications and deletions together on the original sandbox. A later write to an affected path returns `{ kind: "conflict", paths }` without applying the undo. Inspect those paths before deciding what to keep. Unrelated edits stay in place. To load a save into an existing empty Memory workspace, use `store.restore(box, saveId)`.
+- On a real provider, call `store.recover(provider, id)` with a checkpoint ID to inspect the **before** tree in a fresh sandbox. The live project keeps all its edits. Compare the two, switch your app to the recovered handle only if appropriate, and destroy the machine you no longer need. An open checkpoint has no finished diff to undo.
+
+### Provider requirements
+
+Memory simulates commands. For real execution, stop writers before each capture, including `finish()`, and pass `{ quiescent: true }` to `store.save` and `store.begin`. Two matching reads help spot movement but cannot lock a running application. Use a provider with complete recursive file access, reliable file types, byte reads and compatible permissions. Recovery needs a new empty workspace. It reads back the files and checks reported permissions. If the provider omits permission metadata, recovery requires a successful permission change but cannot verify the resulting bits. It attempts to destroy a failed copy. Provider operations can incur usage charges.
+
+## Try an invitation expiry fix
+
+After building the SDK, run `bun src/workspaces.ts` from `examples/getting-started`. It edits an invitation check, adds a test file and removes an old implementation. Memory reads back the new source, undoes the edit and recovers the original files after destruction.
+
+On Linux, `bun src/workspaces.ts --linux` runs five Python tests in Bubblewrap. It opens the earlier files in a separate sandbox, checks that the edited workspace is intact, then saves and recovers the edited files. Both examples print the recording and save locations. Use those paths with the CLI below.
+
+The Linux example needs Python 3, Bubblewrap and permission to create unprivileged namespaces. Use trusted, disposable workloads. It shares the host kernel and read-only `/usr`, has no resource limits or automatic expiry and requires `network: "none"`. Each command runs in its own namespace.
+
+## Record once and step through offline
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { memory } from "@opencoredev/sandbox-sdk/memory";
+import { createRecorder, openReplay } from "@opencoredev/sandbox-sdk/replay";
+
+async function record(file: string) {
+  const recorder = createRecorder({ file });
+  try {
+    await using box = await createSandbox(memory(), {
+      onEvent: recorder.onEvent,
+    });
+    await box.files.write("note.txt", "ready");
+    await box.run("cat note.txt");
+  } finally {
+    await recorder.close();
+  }
+  return openReplay(file);
+}
+```
+
+Use a new file in a private directory for each session. The recorder keeps operation types, timing and outcomes. It leaves out commands, output, file contents, paths and error messages. Protect recordings because even the sequence of operations can reveal how an app works.
+
+`openReplay` reads events in completion order and never executes a command. It cannot recreate files or running processes. An interrupted recording may have a readable prefix. Check `ending` and handle errors from `close()`. Start a new file before reaching the 64 MiB limit.
+
+```bash
+sandbox-sdk replay session.replay
+sandbox-sdk replay session.replay --step 3
+sandbox-sdk workspaces list --dir saves
+sandbox-sdk workspaces show "$CHANGE_ID" --dir saves
+```

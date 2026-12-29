@@ -6,7 +6,7 @@ published: 2026-11-24
 
 A Node.js sandbox that holds up against untrusted code runs that code outside your process. `node:vm` and the permission model are not security boundaries, isolated-vm and QuickJS contain only JavaScript, and containers or microVMs contain whole programs.
 
-The `node:vm`, isolated-vm, QuickJS, permission-model and `memory()` samples below ran on Node 24.22 in November 2026, and the output shown is what they printed. The Vercel Sandbox sample uses [Sandbox SDK by OpenCore](/) (`@opencoredev/sandbox-sdk`) to run code a model wrote in a microVM; it was typechecked against version 1.3.1, not run against a live account.
+The `node:vm`, isolated-vm, QuickJS, permission-model and `memory()` samples below ran on Node 24.22 in November 2026, and the output shown is what they printed. The Vercel Sandbox sample uses [Sandbox SDK by Polished](/) (`@opencoredev/sandbox-sdk`) to run code a model wrote in a microVM; it was typechecked against version 1.3.1, not run against a live account.
 
 ## The options at a glance
 

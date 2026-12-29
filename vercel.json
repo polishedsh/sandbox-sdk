@@ -6,23 +6,51 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/v2", "destination": "/", "permanent": true },
-    { "source": "/providers", "destination": "/docs/providers", "permanent": true },
+    {
+      "source": "/v2",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/providers",
+      "destination": "/docs/providers",
+      "permanent": true
+    },
     {
       "source": "/compatibility",
       "destination": "/docs/reference/capabilities",
       "permanent": true
     },
-    { "source": "/security", "destination": "/docs/reference/security", "permanent": true },
-    { "source": "/partners", "destination": "/docs/providers", "permanent": true },
     {
-      "source": "/sponsors",
-      "destination": "https://github.com/sponsors/opencoredev",
+      "source": "/security",
+      "destination": "/docs/reference/security",
       "permanent": true
     },
-    { "source": "/llms.txt", "destination": "/docs/llms.txt", "permanent": true },
-    { "source": "/llms-full.txt", "destination": "/docs/llms-full.txt", "permanent": true },
-    { "source": "/llms.mdx/docs/content.md", "destination": "/docs/index.md", "permanent": true },
+    {
+      "source": "/partners",
+      "destination": "/docs/providers",
+      "permanent": true
+    },
+    {
+      "source": "/sponsors",
+      "destination": "https://github.com/sponsors/polishedsh",
+      "permanent": true
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/docs/llms.txt",
+      "permanent": true
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "/docs/llms-full.txt",
+      "permanent": true
+    },
+    {
+      "source": "/llms.mdx/docs/content.md",
+      "destination": "/docs/index.md",
+      "permanent": true
+    },
     {
       "source": "/llms.mdx/docs/:path*/content.md",
       "destination": "/docs/:path*.md",
@@ -38,9 +66,21 @@
       "destination": "/docs/getting-started/installation",
       "permanent": true
     },
-    { "source": "/docs/providers/compare", "destination": "/docs/providers", "permanent": true },
-    { "source": "/docs/providers/box", "destination": "/docs/providers", "permanent": true },
-    { "source": "/docs/agent-skill", "destination": "/docs", "permanent": true },
+    {
+      "source": "/docs/providers/compare",
+      "destination": "/docs/providers",
+      "permanent": true
+    },
+    {
+      "source": "/docs/providers/box",
+      "destination": "/docs/providers",
+      "permanent": true
+    },
+    {
+      "source": "/docs/agent-skill",
+      "destination": "/docs",
+      "permanent": true
+    },
     {
       "source": "/docs/api/commands",
       "destination": "/docs/concepts/running-commands",
@@ -90,25 +130,200 @@
       "source": "/docs/reference/package-exports",
       "destination": "/docs/getting-started/installation",
       "permanent": true
+    },
+    {
+      "source": "/docs/quickstart.md",
+      "destination": "/docs/getting-started/quickstart.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/quickstart.mdx",
+      "destination": "/docs/getting-started/quickstart.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/installation.md",
+      "destination": "/docs/getting-started/installation.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/installation.mdx",
+      "destination": "/docs/getting-started/installation.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/providers/compare.md",
+      "destination": "/docs/providers.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/providers/compare.mdx",
+      "destination": "/docs/providers.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/providers/box.md",
+      "destination": "/docs/providers.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/providers/box.mdx",
+      "destination": "/docs/providers.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/agent-skill.md",
+      "destination": "/docs/index.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/agent-skill.mdx",
+      "destination": "/docs/index.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/commands.md",
+      "destination": "/docs/concepts/running-commands.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/commands.mdx",
+      "destination": "/docs/concepts/running-commands.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/files.md",
+      "destination": "/docs/concepts/files-and-git.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/files.mdx",
+      "destination": "/docs/concepts/files-and-git.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/ports.md",
+      "destination": "/docs/concepts/processes-and-previews.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/ports.mdx",
+      "destination": "/docs/concepts/processes-and-previews.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/processes.md",
+      "destination": "/docs/concepts/processes-and-previews.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/processes.mdx",
+      "destination": "/docs/concepts/processes-and-previews.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/sandboxes.md",
+      "destination": "/docs/concepts/sandboxes-and-keys.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/sandboxes.mdx",
+      "destination": "/docs/concepts/sandboxes-and-keys.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/snapshots.md",
+      "destination": "/docs/concepts/lifecycle-and-cleanup.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/snapshots.mdx",
+      "destination": "/docs/concepts/lifecycle-and-cleanup.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/integrations/ai-sdk-harness.md",
+      "destination": "/docs/integrations/ai-sdk.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/integrations/ai-sdk-harness.mdx",
+      "destination": "/docs/integrations/ai-sdk.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/integrations/eve.md",
+      "destination": "/docs/upgrade-from-0-2.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/integrations/eve.mdx",
+      "destination": "/docs/upgrade-from-0-2.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/compatibility.md",
+      "destination": "/docs/reference/capabilities.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/compatibility.mdx",
+      "destination": "/docs/reference/capabilities.mdx",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/package-exports.md",
+      "destination": "/docs/getting-started/installation.md",
+      "permanent": true
+    },
+    {
+      "source": "/docs/reference/package-exports.mdx",
+      "destination": "/docs/getting-started/installation.mdx",
+      "permanent": true
     }
   ],
   "headers": [
     {
       "source": "/(.*)",
-      "missing": [{ "type": "host", "value": "sandbox-sdk.app" }],
-      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+      "missing": [
+        {
+          "type": "host",
+          "value": "sandbox-sdk.app"
+        }
+      ],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
     },
     {
       "source": "/docs/(.*).md",
-      "headers": [{ "key": "Content-Type", "value": "text/markdown; charset=utf-8" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
     },
     {
       "source": "/docs/(.*).mdx",
-      "headers": [{ "key": "Content-Type", "value": "text/markdown; charset=utf-8" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
     },
     {
       "source": "/docs/(.*).txt",
-      "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
     }
   ]
 }

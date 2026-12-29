@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { DOCS } from "@/app/(home)/site";
 import { useCallback, useState } from "react";
+import { writeClipboard } from "@/lib/clipboard";
 
 import {
   FRAMEWORKS,
@@ -22,7 +23,7 @@ type StarterPickerProps = {
 
 export function StarterPicker({ starters }: StarterPickerProps) {
   const [frameworkId, setFrameworkId] = useState<FrameworkId>("ai-sdk");
-  const [providerId, setProviderId] = useState<ProviderId>("e2b");
+  const [providerId, setProviderId] = useState<ProviderId>("memory");
   const [manager, setManager] = useState<PackageManager>("npm");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
 
@@ -32,12 +33,8 @@ export function StarterPicker({ starters }: StarterPickerProps) {
   const installCommand = starter.installByManager[manager];
 
   const copyCode = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(starter.code);
-      setCopyState("copied");
-    } catch {
-      setCopyState("failed");
-    }
+    const ok = await writeClipboard(starter.code);
+    setCopyState(ok ? "copied" : "failed");
 
     window.setTimeout(() => setCopyState("idle"), 2000);
   }, [starter.code]);
@@ -84,6 +81,20 @@ export function StarterPicker({ starters }: StarterPickerProps) {
         </div>
       </div>
 
+      <p className={styles.outcome} role="status">
+        {provider.id === "memory" ? (
+          <>
+            Expect <code>hello from memory</code> in the output. This test uses a simulated shell
+            and never calls a model.
+          </>
+        ) : (
+          <>
+            Running this starter calls a model
+            {provider.id === "local" ? " and starts Docker" : " and creates a cloud sandbox"}.
+            Charges may apply. Keep credentials on the server.
+          </>
+        )}
+      </p>
       <div className={styles.installRow}>
         <div className={styles.installHeader}>
           <span className={styles.groupLabel}>Install command ({framework.peerNote})</span>
@@ -155,8 +166,8 @@ export function StarterPicker({ starters }: StarterPickerProps) {
             </p>
           )}
           <p>
-            Read the <Link href={framework.docsHref}>{framework.docsLabel}</Link> or{" "}
-            <Link href={provider.docsHref}>{provider.docsLabel}</Link>.
+            Read the <a href={framework.docsHref}>{framework.docsLabel}</a> or{" "}
+            <a href={provider.docsHref}>{provider.docsLabel}</a>.
           </p>
         </div>
 
@@ -165,7 +176,7 @@ export function StarterPicker({ starters }: StarterPickerProps) {
           <p>{provider.unsupportedNote}</p>
           <p>
             Check every option in the{" "}
-            <Link href="/docs/reference/capabilities">full provider capability matrix</Link>.
+            <a href={DOCS.capabilities}>full provider capability matrix</a>.
           </p>
         </div>
       </div>

@@ -3,16 +3,16 @@
  * Agent sandbox starter generator (/blog/sandbox-tool-starters).
  *
  * Every package range and unsupported-option note matches packages/sdk/package.json
- * and apps/docs/content/reference/capabilities.mdx for @opencoredev/sandbox-sdk 1.5.0.
+ * and apps/docs/content/reference/capabilities.mdx for @opencoredev/sandbox-sdk 1.x.
  */
 
 export const STARTER_TOOL_META = {
   slug: "sandbox-tool-starters",
   title: "Agent sandbox starter generator for TypeScript",
   description:
-    "Pick Vercel AI SDK, OpenAI Agents SDK, or Mastra and a sandbox provider to copy a complete TypeScript starter with sandboxTools, pinned install commands, and unsupported-option notes.",
+    "Pick Vercel AI SDK, OpenAI Agents SDK, or Mastra and a sandbox provider to copy a complete TypeScript starter with sandboxTools, install commands, and unsupported-option notes.",
   published: "2026-12-07",
-  updated: "2026-12-07",
+  updated: "2026-12-28",
 } as const;
 
 export type FrameworkId = "ai-sdk" | "openai-agents" | "mastra";
@@ -257,7 +257,7 @@ export const STARTER_FAQS = [
     question:
       "How is @opencoredev/sandbox-sdk different from Cloudflare Sandbox SDK or sandbox-sdk.sh?",
     answer:
-      "OpenCore's @opencoredev/sandbox-sdk at sandbox-sdk.app is an MIT-licensed, server-side TypeScript library for Node.js 22+ and Bun 1.3+ that works across 21 cloud providers plus local Docker, agentOS, and memory(). Cloudflare's @cloudflare/sandbox targets Cloudflare Workers and Durable Objects, and sandbox-sdk.sh (@sandbox-sdk/core) is a separate project.",
+      "Polished's @opencoredev/sandbox-sdk at sandbox-sdk.app is an MIT-licensed, server-side TypeScript library for Node.js 22+ and Bun 1.3+ that works across 21 cloud providers plus local Docker, agentOS, and memory(). Cloudflare's @cloudflare/sandbox targets Cloudflare Workers and Durable Objects, and sandbox-sdk.sh (@sandbox-sdk/core) is a separate project.",
   },
 ] as const;
 
@@ -326,7 +326,7 @@ if (!runTool?.execute) throw new Error("Expected run tool");
 
 const result = runTool.execute(
   { command: "cat notes.txt" },
-  { toolCallId: "test-1", messages: [] },
+  { toolCallId: "test-1", messages: [], context: {} },
 );
 
 let finalText = "";
@@ -365,6 +365,7 @@ console.log(output);`;
       return `import { createSandbox } from "@opencoredev/sandbox-sdk";
 import { memory } from "@opencoredev/sandbox-sdk/memory";
 import { sandboxTools } from "@opencoredev/sandbox-sdk/mastra";
+import { noopObserve } from "@mastra/core/tools";
 
 await using box = await createSandbox(memory());
 await box.files.write("notes.txt", "hello from memory\\n");
@@ -374,7 +375,7 @@ const runTool = tools.run;
 
 if (!runTool?.execute) throw new Error("Expected run tool");
 
-const result = await runTool.execute({ command: "cat notes.txt" }, {});
+const result = await runTool.execute({ command: "cat notes.txt" }, { observe: noopObserve });
 console.log(result);`;
 
     default: {
