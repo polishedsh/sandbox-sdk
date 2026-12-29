@@ -146,6 +146,10 @@
       "types": "./dist/providers/superserve/index.d.ts",
       "default": "./dist/providers/superserve/index.js"
     },
+    "./chronovm": {
+      "types": "./dist/providers/chronovm/index.d.ts",
+      "default": "./dist/providers/chronovm/index.js"
+    },
     "./instabox": {
       "types": "./dist/providers/instabox/index.d.ts",
       "default": "./dist/providers/instabox/index.js"

@@ -232,6 +232,14 @@ export const CLI_PROVIDERS: readonly CliProviderSpec[] = [
     load: async () => (await import("../providers/styne/index.js")).styne(),
   },
   {
+    name: "chronovm",
+    label: "ChronoVM",
+    subpath: "@opencoredev/sandbox-sdk/chronovm",
+    credentialGroups: [["CHRONOVM_API_KEY"]],
+    optionalEnv: ["CHRONOVM_BASE_URL"],
+    load: async () => (await import("../providers/chronovm/index.js")).chronovm(),
+  },
+  {
     name: "buddy",
     label: "Buddy",
     subpath: "@opencoredev/sandbox-sdk/buddy",

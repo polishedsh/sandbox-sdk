@@ -60,6 +60,7 @@ const fakes = {
   maritime: `{ apiKey: "mk_smoke", requestTimeoutMs: 5000 }`,
   microsandbox: `{ apiKey: "msb_smoke_key", requestTimeoutMs: 5000 }`,
   styne: `{ apiKey: "smoke-key", requestTimeoutMs: 5000 }`,
+  chronovm: `{ apiKey: "cvk_smoke", requestTimeoutMs: 5000 }`,
   buddy: `{ token: "smoke-token", workspace: "smoke-ws", requestTimeoutMs: 5000 }`,
   agent37: `{ apiKey: "sk_live_smoke", requestTimeoutMs: 5000 }`,
 };

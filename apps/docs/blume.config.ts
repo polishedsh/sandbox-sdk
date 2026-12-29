@@ -140,6 +140,7 @@ export default defineConfig({
               icon: "/integrations/microsandbox.svg",
             },
             { label: "Styne", root: "/providers/styne", icon: "/integrations/styne.svg" },
+            { label: "ChronoVM", root: "/providers/chronovm" },
             { label: "Buddy", root: "/providers/buddy", icon: "/integrations/buddy.svg" },
             { label: "Agent 37", root: "/providers/agent37", icon: "/integrations/agent37.svg" },
             { label: "Daytona", root: "/providers/daytona", icon: "/integrations/daytona.svg" },

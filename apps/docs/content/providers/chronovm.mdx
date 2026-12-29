@@ -1,0 +1,117 @@
+---
+title: ChronoVM
+seo:
+  title: "ChronoVM in TypeScript: 2 ms live KVM microVM forks, pause and snapshots"
+description: "Run ChronoVM Linux KVM microVM sandboxes from TypeScript with chronovm(): 2–3 ms live forks, commands, binary files API, $0/hr pause/resume, and Merkle snapshots. No ChronoVM package needed."
+---
+
+`chronovm()` runs each sandbox inside a hardware-isolated [ChronoVM](https://chronovm.com) Linux 6.12 KVM microVM. It talks directly to ChronoVM's Edge REST API over `fetch`, so you install no extra SDK package.
+
+## Install
+
+<Tabs hash={false}>
+  <Tab title="npm">
+
+```bash
+npm install @opencoredev/sandbox-sdk
+```
+
+  </Tab>
+  <Tab title="pnpm">
+
+```bash
+pnpm add @opencoredev/sandbox-sdk
+```
+
+  </Tab>
+  <Tab title="yarn">
+
+```bash
+yarn add @opencoredev/sandbox-sdk
+```
+
+  </Tab>
+  <Tab title="bun">
+
+```bash
+bun add @opencoredev/sandbox-sdk
+```
+
+  </Tab>
+</Tabs>
+
+Set `CHRONOVM_API_KEY` on your server (1-click free `$5` credit via GitHub OAuth at [chronovm.com](https://chronovm.com)) and keep it out of browser bundles.
+
+## Quickstart
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { chronovm } from "@opencoredev/sandbox-sdk/chronovm";
+
+await using box = await createSandbox(chronovm());
+const result = await box.run("python3 -c 'print(2 + 2)'");
+console.log(result.stdout);
+```
+
+This prints `4`. `await using` destroys the sandbox when the block ends.
+
+## What it supports
+
+| Feature                        | Support     | Notes                                                                    |
+| ------------------------------ | ----------- | ------------------------------------------------------------------------ |
+| Commands                       | Yes         | Buffered stdout/stderr via `/edge/v1/sandboxes/{id}/exec` (up to `600_000 ms`) |
+| Files                          | Yes         | Native zero-base64 binary `/edge/v1/sandboxes/{id}/files` API            |
+| Preview URLs                   | Yes         | Derivable `https://chronovm.com/edge/app/{port}-{id}/` URLs              |
+| Pause and resume               | Yes         | Full-RAM Merkle sleep (`$0/hr` idle) and ~7 ms wake                      |
+| Snapshots                      | Yes         | `snapshot()` and `deleteSnapshot(id)` via `/edge/v1/snapshots`           |
+| Machine size                   | Yes         | `1–8` vCPU and `512–16384` MiB RAM (`base`, `smp-4vcpu`, `smp-8vcpu`)    |
+| Keys                           | Best-effort | Matched against active sandbox listing                                   |
+
+## Run commands
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { chronovm } from "@opencoredev/sandbox-sdk/chronovm";
+
+await using box = await createSandbox(chronovm({ template: "smp-4vcpu" }));
+const result = await box.run("ls -la", { cwd: "/workspace", timeoutMs: 30_000 });
+console.log(result.exitCode, result.stdout);
+```
+
+## Files
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { chronovm } from "@opencoredev/sandbox-sdk/chronovm";
+
+await using box = await createSandbox(chronovm());
+await box.files.write("/workspace/hello.txt", "hello from chronovm");
+const content = await box.files.read("/workspace/hello.txt");
+console.log(content);
+```
+
+## Pause, resume and snapshots
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { chronovm } from "@opencoredev/sandbox-sdk/chronovm";
+
+const provider = chronovm();
+await using box = await createSandbox(provider);
+
+await box.files.write("/workspace/state.txt", "preserved");
+await box.pause();
+await box.resume();
+
+const snap = await box.snapshot();
+await provider.deleteSnapshot?.(snap.id);
+```
+
+## Cleanup: `close()` vs `destroy()`
+
+`close()` releases only the local handle state (cached labels, key, native API). The remote VM
+keeps running and billing. Use it when you want to detach from a sandbox but keep it alive for
+another process to `connect()` to.
+
+`destroy()` stops the remote VM and removes all local state. Use it when you are done with the
+sandbox permanently. `await using` calls `destroy()` automatically when the block ends.

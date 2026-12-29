@@ -51,6 +51,7 @@ import { createModalProvider } from "../../../packages/sdk/src/providers/modal/p
 import { createRailwayProvider } from "../../../packages/sdk/src/providers/railway/provider.ts";
 import { sandboxer } from "../../../packages/sdk/src/providers/sandboxer/index.ts";
 import { styne } from "../../../packages/sdk/src/providers/styne/index.ts";
+import { chronovm } from "../../../packages/sdk/src/providers/chronovm/index.ts";
 import { superserve } from "../../../packages/sdk/src/providers/superserve/index.ts";
 import { createTenkiProvider } from "../../../packages/sdk/src/providers/tenki/provider.ts";
 import { createUpstashProvider } from "../../../packages/sdk/src/providers/upstash/provider.ts";
@@ -72,7 +73,7 @@ async function stubTransport(): Promise<never> {
 
 const realFetch = globalThis.fetch;
 
-/** E2B, Daytona, Freestyle, Instabox, Maritime, Styne, Buddy, Agent 37, Superserve, Boat and Sandboxer reach their API through the global
+/** E2B, Daytona, Freestyle, Instabox, Maritime, Styne, ChronoVM, Buddy, Agent 37, Superserve, Boat and Sandboxer reach their API through the global
  * fetch, so it stands in for them. */
 const stubFetch: typeof fetch = async () => {
   transportCalls += 1;
@@ -173,6 +174,7 @@ const subjects: readonly Subject[] = [
       ),
   },
   { column: "Styne", build: () => styne({ apiKey: offlineKey }) },
+  { column: "ChronoVM", build: () => chronovm({ apiKey: offlineKey }) },
   {
     column: "Buddy",
     build: () =>

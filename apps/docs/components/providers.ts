@@ -12,6 +12,7 @@ export const PROVIDERS = {
   maritime: { name: "Maritime", logo: "/integrations/maritime.svg" },
   microsandbox: { name: "microsandbox", logo: "/integrations/microsandbox.svg" },
   styne: { name: "Styne", logo: "/integrations/styne.svg" },
+  chronovm: { name: "ChronoVM", logo: undefined },
   buddy: { name: "Buddy", logo: "/integrations/buddy.svg" },
   agent37: { name: "Agent 37", logo: "/integrations/agent37.svg" },
   daytona: { name: "Daytona", logo: "/integrations/daytona.svg" },
