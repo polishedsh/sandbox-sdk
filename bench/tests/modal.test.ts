@@ -383,6 +383,7 @@ it("gives Modal sandboxes a hard lifetime covering a whole iteration, or the con
 
   expect(loaded.kind).toBe("ready");
   expect(factory).toHaveBeenCalledWith({
+    runtime: "vm",
     timeoutMs: 5_400_000,
     onDestroy: expect.any(Function),
     createApp: expect.any(Function),
@@ -437,6 +438,22 @@ it("splits a Modal destroy row into the terminate request and the confirmed stop
     terminateRequestMs: 120,
     confirmedStopMs: 2400,
   });
+});
+
+it("runs Modal on its VM runtime unless a suite picks another", async () => {
+  const credentials = { MODAL_TOKEN_ID: "id", MODAL_TOKEN_SECRET: "secret" };
+
+  const load = async (factoryOptions?: FactoryOptions) => {
+    const factory = vi.fn((options: FactoryOptions) => ({ ...memory(), name: "modal", options }));
+    const config = { ...parseV2(["--providers", "modal"]), factory: factoryOptions };
+    await loadProvider("modal", credentials, async () => ({ modal: factory }), config);
+
+    return factory.mock.calls[0]?.[0];
+  };
+
+  expect(await load()).toMatchObject({ runtime: "vm" });
+  // The services suite's --modal-runtime arrives as a factory option and wins.
+  expect(await load({ runtime: "gvisor" })).toMatchObject({ runtime: "gvisor" });
 });
 
 it("resolves Modal's region once, pins the adapter to it, and refuses conflicting variables", async () => {

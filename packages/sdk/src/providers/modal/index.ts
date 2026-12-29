@@ -4,10 +4,12 @@ import {
   createModalProvider,
   type ModalAdapter,
   type ModalOptions as NativeModalOptions,
+  type ModalPersistentCapability,
 } from "./provider.js";
 
 export type {
   ModalCapability,
+  ModalPersistentCapability,
   ModalDestroyEvent,
   ModalPendingSandbox,
   ModalPreparedApp,
@@ -26,12 +28,23 @@ export type ModalOptions = NativeModalOptions & {
 
 export type ModalProvider = ModalAdapter<Sandbox>;
 
+/** A `persistent: true` provider: Persistent Sandboxes, which also pause and resume. */
+export type ModalPersistentProvider = ModalAdapter<Sandbox, ModalPersistentCapability>;
+
 /** Modal Sandboxes through the official `modal` SDK, an optional peer loaded on first use. */
-export function modal(options: ModalOptions = {}): ModalProvider {
+export function modal(options: ModalOptions & { persistent: true }): ModalPersistentProvider;
+export function modal(options?: ModalOptions & { persistent?: false }): ModalProvider;
+/** Persistence unknown at compile time: pause is not promised. */
+export function modal(options: ModalOptions): ModalProvider;
+export function modal(options: ModalOptions = {}): ModalPersistentProvider {
   const { tokenId, tokenSecret, client, ...settings } = options;
 
   return createModalProvider(async () => {
-    const { ModalClient } = await loadPeer("modal", "modal", () => import("modal"));
+    const { ModalClient, Sandbox: NativeSandbox } = await loadPeer(
+      "modal",
+      "modal",
+      () => import("modal"),
+    );
 
     // Unset fields stay unset, so the SDK falls back to the environment and the profile file.
     const params: ModalClientParams = { ...client };
@@ -42,6 +55,9 @@ export function modal(options: ModalOptions = {}): ModalProvider {
 
     if (settings.environment !== undefined) params.environment = settings.environment;
 
-    return new ModalClient(params);
+    // modal 0.12.1 added Persistent Sandboxes; an older client ignores the create option.
+    return Object.assign(new ModalClient(params), {
+      persistentSandboxes: "experimentalPause" in NativeSandbox.prototype,
+    });
   }, settings);
 }

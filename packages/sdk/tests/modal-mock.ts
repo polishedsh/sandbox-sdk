@@ -1,6 +1,7 @@
 /** Faithful slice of the Modal SDK backed by real local Linux commands, not a shell parser.
- * Unique running names, tag filters, filesystem errors by class name, filesystem snapshots and
- * tunnels are modeled here. No Modal requests or credentials are used.
+ * Unique running names, tag filters, filesystem errors by class name, filesystem snapshots,
+ * tunnels and Persistent Sandboxes (fixed tags, pause and resume) are modeled here. No Modal
+ * requests or credentials are used.
  */
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
@@ -71,6 +72,8 @@ export async function modalMock() {
   const images = new Map<string, MockImage>();
   const creates: SandboxCreateParams[] = [];
   const execs: string[][] = [];
+  /** Fault injection: the next create allocates its sandbox, then fails with this error. */
+  let createLostResponse: { error: Error; tagReadFailure?: Error } | undefined;
   const snapshotCalls: (SandboxSnapshotFilesystemParams | undefined)[] = [];
   const deletedImages: string[] = [];
   const lists: SandboxListParams[] = [];
@@ -113,6 +116,8 @@ export async function modalMock() {
     readonly ports = new Map<number, number>();
     /** Fault injection: setTags, terminate or stdin calls reject with this error. */
     tagFailure?: Error;
+    /** Fault injection: getTags rejects with this error. */
+    tagReadFailure?: Error;
     /** With `tagFailure`, how many setTags calls fail before writes go through again. */
     tagFailureCount?: number;
     terminateFailure?: Error;
@@ -122,6 +127,8 @@ export async function modalMock() {
     stall: Partial<Record<"setTags" | "poll" | "terminate", boolean>> = {};
     stdinFailure?: { on: "write" | "close"; error: Error; afterExit?: boolean };
     terminateCalls = 0;
+    pauseCalls: ({ wait?: boolean } | undefined)[] = [];
+    resumeCalls = 0;
     constructor(
       readonly directory: string,
       readonly params: SandboxCreateParams,
@@ -210,6 +217,9 @@ export async function modalMock() {
     ): Promise<NativeProcess> {
       this.alive();
       execs.push(command);
+
+      // A command on a paused Persistent Sandbox resumes it.
+      if (this.paused) await this.startSession();
       const environment = { ...process.env, ...this.params.env, ...params?.env };
 
       if (environment.GIT_INDEX_FILE)
@@ -279,6 +289,8 @@ export async function modalMock() {
       };
     }
     async getTags() {
+      if (this.tagReadFailure) throw this.tagReadFailure;
+
       return { ...this.tags };
     }
     async setTags(tags: Record<string, string>) {
@@ -295,11 +307,69 @@ export async function modalMock() {
         throw failure;
       }
 
+      // modal 0.12.1 refuses this in the client, before any request.
+      if (this.params.experimentalPersistent)
+        throw modalFailure(
+          "InvalidError",
+          "The tags of a persistent Sandbox can't be changed; pass them to `sandboxes.create` instead.",
+        );
       this.alive();
       this.tags = { ...tags };
     }
+    persistentOnly(method: string) {
+      if (!this.params.experimentalPersistent)
+        throw modalFailure("InvalidError", `${method} is only supported for persistent Sandboxes`);
+      this.alive();
+    }
+    paused = false;
+    /**
+     * Like Modal, start a Persistent Sandbox's session by running its command. Modal starts it as
+     * the container starts, before any command, so this waits until the command has recorded the
+     * session (the adapter's session script does that first).
+     */
+    async startSession() {
+      this.paused = false;
+      const command = this.params.command;
+
+      if (!this.params.experimentalPersistent || !command?.length) return;
+      const [program = "true", ...args] = command;
+
+      const child = spawn(
+        program,
+        args.map((arg) => this.rewrite(arg)),
+        { cwd: this.map(this.params.workdir ?? "/"), detached: true, stdio: "ignore" },
+      );
+
+      this.children.add(child);
+      child.on("close", () => this.children.delete(child));
+      const marker = this.map("/tmp/.sandbox-sdk/session");
+
+      for (let i = 0; i < 100 && !(await fs.stat(marker).catch(() => null)); i++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    /** A pause saves the filesystem and stops the session: every process ends. */
+    async experimentalPause(params?: { wait?: boolean }) {
+      this.persistentOnly("experimentalPause");
+      this.pauseCalls.push(params);
+      await this.killAll();
+      // The next session boots afresh: a new boot ID, which this mock models by dropping the marker.
+      await fs.rm(this.map("/tmp/.sandbox-sdk/session"), { force: true });
+      this.paused = true;
+    }
+    async experimentalResume() {
+      this.persistentOnly("experimentalResume");
+      this.resumeCalls++;
+      await this.startSession();
+    }
     async poll() {
       if (this.stall.poll) return new Promise<number | null>(() => {});
+
+      // modal 0.12.1: a detached Persistent Sandbox object refuses every call, poll included.
+      if (this.detached && this.params.experimentalPersistent)
+        throw modalFailure(
+          "ClientClosedError",
+          "Unable to perform operation on a detached sandbox",
+        );
 
       return this.exit;
     }
@@ -423,10 +493,23 @@ export async function modalMock() {
 
         if (Object.keys(params.tags ?? {}).length > 10)
           throw modalFailure("InvalidError", "sandboxes have a limit of 10 tags");
+
+        // modal 0.12.1 refuses these in the client for a Persistent Sandbox.
+        if (
+          params.experimentalPersistent &&
+          (params.timeoutMs !== undefined || params.idleTimeoutMs !== undefined)
+        )
+          throw modalFailure(
+            "InvalidError",
+            "Persistent Sandboxes manage their own session timeouts and don't support `timeoutMs` or `idleTimeoutMs`.",
+          );
         creates.push(params);
+        const lost = createLostResponse;
+        createLostResponse = undefined;
         const directory = join(root, crypto.randomUUID());
         const box = new MockSandbox(directory, params);
         box.appId = app.appId;
+        box.tagReadFailure = lost?.tagReadFailure;
         sandboxes.set(box.sandboxId, box);
         const built = await image.build({ appId: "ap-mock" });
         const known = images.get(built.imageId);
@@ -461,12 +544,21 @@ export async function modalMock() {
 
         for (const port of params.encryptedPorts ?? []) box.ports.set(port, await freePort());
 
+        await box.startSession();
+
+        if (lost) throw lost.error;
+
         return box;
       },
       async fromId(sandboxId) {
         const box = sandboxes.get(sandboxId);
 
-        if (box) return box;
+        // Modal returns a new, attached object; this mock shares one per sandbox.
+        if (box) {
+          box.detached = false;
+
+          return box;
+        }
 
         // Like Modal, fromId makes no request; the first call on it fails.
         const ghost = new MockSandbox(join(root, "missing"), {});
@@ -519,6 +611,13 @@ export async function modalMock() {
     images,
     creates,
     execs,
+    /**
+     * The next create allocates its sandbox, then fails with `error`, as a lost response would. With
+     * `tagReadFailure`, that sandbox's getTags rejects with it.
+     */
+    loseNextCreateResponse(error: Error, tagReadFailure?: Error) {
+      createLostResponse = { error, tagReadFailure };
+    },
     snapshotCalls,
     deletedImages,
     lists,

@@ -47,6 +47,10 @@ export interface NativeSandbox {
   detach(): void;
   tunnels(timeoutMs?: number): Promise<Record<number, Pick<Tunnel, "url">>>;
   snapshotFilesystem(params?: SandboxSnapshotFilesystemParams): Promise<NativeImage>;
+  /** Persistent Sandboxes only; `modal` 0.12.1 and later. */
+  experimentalPause?(params?: { wait?: boolean }): Promise<void>;
+  /** Persistent Sandboxes only; `modal` 0.12.1 and later. */
+  experimentalResume?(): Promise<void>;
 }
 
 /** The `ModalClient` services the adapter uses. */
@@ -63,5 +67,7 @@ export interface ModalClientSlice<N extends NativeSandbox> {
     fromName(appName: string, name: string, params?: SandboxFromNameParams): Promise<N>;
     list(params?: SandboxListParams): AsyncIterable<N>;
   };
+  /** False when the peer predates Persistent Sandboxes (before 0.12.1) and would ignore the option. */
+  readonly persistentSandboxes?: boolean;
   close(): void;
 }

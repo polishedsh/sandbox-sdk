@@ -287,8 +287,9 @@ export const providerSetups: readonly ProviderSetup[] = [
   {
     // Same-machine: cpu 4 = cpuLimit 4 and 8 GiB pinned (about 4 threads of throughput, MODAL.md;
     // Modal bills each CPU as a physical core). Default: Modal's 0.125 CPU / 128 MiB request, which
-    // bursts into the host; nproc shows 1 and there is no memory limit, so FIT.md's small-size
-    // failures do not apply. `provisioned` is the billed minimum there, a lower bound.
+    // bursts into the host. On the VM runtime the bench uses (MODAL.md), nproc shows 17 and memory
+    // grows from about 1.1 GiB as it is used, with no limit seen, so FIT.md's small-size failures do
+    // not apply. `provisioned` is the billed minimum there, a lower bound.
     name: "modal",
     adapter: "modal",
     product: null,

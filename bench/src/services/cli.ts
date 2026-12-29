@@ -701,10 +701,8 @@ async function run(args: string[]) {
   const daemonReadyMs = positiveInt("daemon-ready-ms", values["daemon-ready-ms"]);
   const concurrency = positiveInt("concurrency", values.concurrency);
 
-  const modalRuntime =
-    values["modal-runtime"] === undefined
-      ? null
-      : z.enum(["gvisor", "vm"]).parse(values["modal-runtime"]);
+  // Omitted, Modal runs on the bench's default VM runtime (providerDefaults), recorded as such.
+  const modalRuntime = z.enum(["gvisor", "vm"]).parse(values["modal-runtime"] ?? "vm");
 
   const guard = new SpendGuard(
     Number(values["max-dollars"]),
@@ -729,7 +727,7 @@ async function run(args: string[]) {
     endedAt: null,
     location: values.location.trim(),
     // Per provider: the setting applies to that provider's rows only.
-    settings: modalRuntime ? { modal: `runtime=${modalRuntime}` } : {},
+    settings: { modal: `runtime=${modalRuntime}` },
     conditions: {
       attemptTimeoutMs: timeoutMs,
       daemonReadyMs,

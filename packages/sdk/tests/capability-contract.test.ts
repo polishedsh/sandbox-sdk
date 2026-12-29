@@ -48,6 +48,7 @@ const adapters: [string, () => Provider][] = [
       }),
   ],
   ["modal", () => createModalProvider(unreachable)],
+  ["modal (persistent)", () => createModalProvider(unreachable, { persistent: true })],
   ["baseten", () => createBasetenProvider({ apiKey: key }, unreachable)],
   ["daytona", () => daytona({ apiKey: key })],
   ["upstash", () => createUpstashProvider({ apiKey: key }, unreachable)],

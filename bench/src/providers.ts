@@ -38,10 +38,12 @@ export function templateOptions(name: string, template: string | undefined) {
 /**
  * Factory options a provider always gets. Vercel keeps a persistent sandbox's snapshots after
  * deletion unless asked, and bills their storage until they expire (30 days by default); pause and
- * the stop before the usage read both make one.
+ * the stop before the usage read both make one. Modal runs on its VM runtime rather than gVisor
+ * (MODAL.md); a suite's own factory options, such as `--modal-runtime gvisor`, still override it.
  */
-const fixedOptions = new Map<string, Record<string, boolean>>([
+const fixedOptions = new Map<string, Record<string, boolean | string>>([
   ["vercel", { deleteOrphanSnapshots: true }],
+  ["modal", { runtime: "vm" }],
 ]);
 
 export function providerDefaults(name: string) {
@@ -53,6 +55,9 @@ export function productOptions(name: string, product: string | undefined) {
   if (product === undefined || product === "box") return {};
 
   if (name === "upstash" && product === "ephemeral") return { ephemeral: true };
+
+  // The VM runtime is Modal's default here already (fixedOptions); the product only records it.
+  if (name === "modal" && product === "vm") return { runtime: "vm" };
   throw new Error(`${name} has no ${product} product`);
 }
 

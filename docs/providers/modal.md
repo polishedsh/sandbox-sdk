@@ -1,6 +1,7 @@
 # Modal provider
 
-Install `modal` 0.11.1 or later, then import `modal` from
+Install `modal` 0.11.1 or a later 0.11 or 0.12 release (0.12.1 or later for
+`persistent`), then import `modal` from
 `@opencoredev/sandbox-sdk/modal`. Modal's API is gRPC, so the adapter keeps
 Modal's official JavaScript SDK as an optional peer and loads it on its first
 remote operation. `box.native` is typed as the SDK's `Sandbox`.
@@ -58,6 +59,14 @@ calls "2 vCPU equivalent". The sandbox runtime is gVisor, so
 `diskGb` fails with `unsupported`. Without `size`, Modal's default request is
 0.125 CPU and 128 MiB, bursting into spare host capacity.
 
+`burst: true` keeps a size's limit and requests Modal's minimum (0.125 CPU,
+128 MiB), so the sandbox is billed on what it uses above that rather than on the
+whole size. A live check on 2026-12-28 found `nproc` 4 and a `MemTotal` of 8 GiB
+for `size: "large"` with `burst`, the same as with the size reserved; only the
+request is reserved, so a busy host can give the sandbox less than its limit.
+`burst` with `resources` fails with `invalid_argument`, since `resources` sets
+the request itself.
+
 `network: "none"` sends empty outbound allow lists. Modal's `blockNetwork` is
 not used because it also breaks the inbound tunnels previews use. Allow lists
 split into domains (with `*.` wildcards) and IPv4/IPv6 addresses or CIDRs.
@@ -114,9 +123,34 @@ reports `requestMs` (terminate accepted; `null` when the response was lost or
 Modal answered that the sandbox no longer exists) and `stoppedMs` (stop
 confirmed).
 
-There is no pause (Modal sandboxes cannot run again once stopped; memory
-snapshots restore into a new sandbox ID, so they are not a resume), and no
-terminal (Modal's PTY exec cannot resize).
+Ordinary Modal sandboxes cannot pause (they cannot run again once stopped;
+memory snapshots restore into a new sandbox ID and stop the source, so they are
+not a resume). `persistent: true` creates Modal's Persistent Sandboxes instead
+(`experimentalPersistent`, an early preview, `modal` 0.12.1 or later) and adds
+the `pause` capability: `pause` is `experimentalPause({ wait: true })` and
+`resume` is `experimentalResume()`, under the same `sx-` ID. Checked live on
+2026-12-28: files survive a pause and running processes do not; a command sent to
+a paused sandbox resumes it; `poll()` reports a paused sandbox running, so
+`list()` and `connect()` do too; the session kept running past 7 minutes with no
+timeout set. Persistent Sandboxes refuse `timeoutMs` and `idleTimeoutMs` (the
+factory's `timeoutMs` fails with `invalid_argument`, a create's with
+`unsupported`), and their tags can't change after creation: a restore is created
+with its final tags instead of `sandbox-sdk=pending`, and `destroy()` writes no
+`sandbox-sdk-destroying` tag. `status()` refuses Persistent Sandboxes in 0.12.1,
+so only the provider instance that destroys one tracks it as stopping. The peer
+must have `Sandbox.prototype.experimentalPause`, or a create fails with
+`unsupported` before anything is created: 0.11.1 would ignore the option.
+
+The adapter sets a Persistent Sandbox's command (`sessionStart`): Modal reruns
+it at every session start, an explicit resume, a command that wakes the sandbox
+and a restore, each with a new boot ID (checked live on 2026-12-28). It marks the
+records of background processes without an exit as ended (137), which their
+processes are, and writes the boot ID to `/tmp/.sandbox-sdk/session`; `resume()`
+and a restore wait until that matches the current boot ID. A command's kill after
+a pause is skipped, because it would wake the sandbox. An unkeyed create gets the
+name `sdk-new-<uuid>`, so after a failed create the adapter looks that name up and
+adopts the sandbox Modal made (matching its creation tag) instead of leaving it
+running with no lifetime. There is no terminal (Modal's PTY exec cannot resize).
 
 The offline tests run the full shared suite against a mock SDK backed by real
 Linux commands. With `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` set,
@@ -130,4 +164,4 @@ timeout 1200s bunx vitest run tests/modal.live.test.ts --maxWorkers=1
 Run this command from `packages/sdk`. It creates and terminates billable
 sandboxes, about 30 of them, and ends by checking that none from the run is
 still running in any App. The implementation was checked against the published `modal`
-0.11.1 types and source and [Modal's sandbox guide](https://modal.com/docs/guide/sandbox).
+0.11.1 and 0.12.1 types and source and [Modal's sandbox guide](https://modal.com/docs/guide/sandbox).

@@ -7,7 +7,7 @@ description: Use Modal Sandboxes from TypeScript through the official modal SDK 
 
 `modal()` runs each sandbox as a [Modal Sandbox](https://modal.com/docs/guide/sandbox) through Modal's official JavaScript SDK, the `modal` npm package.
 
-With `@opencoredev/sandbox-sdk` you call `createSandbox(modal())` and then `box.run`, `box.files` and `box.preview`, and the same code runs on E2B or Vercel when you swap the factory. Modal has no pause and no terminal through this API; the [capability matrix](/reference/capabilities) lists what differs per provider, and [`box.native`](/reference/native) is the `modal` `Sandbox` object when you need the rest.
+With `@opencoredev/sandbox-sdk` you call `createSandbox(modal())` and then `box.run`, `box.files` and `box.preview`, and the same code runs on E2B or Vercel when you swap the factory. Modal pauses only its Persistent Sandboxes (`modal({ persistent: true })`) and has no terminal through this API; the [capability matrix](/reference/capabilities) lists what differs per provider, and [`box.native`](/reference/native) is the `modal` `Sandbox` object when you need the rest.
 
 ## Install
 
@@ -42,7 +42,7 @@ bun add @opencoredev/sandbox-sdk "modal@^0.11.1"
   </Tab>
 </Tabs>
 
-The adapter needs `modal` 0.11.1 or a later 0.11 release (`^0.11.1`). Modal publishes 0.12 now, which is outside that range, so keep the range in the install command. Create a token in the Modal dashboard and set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`, or run `modal setup` to write `~/.modal.toml`. Modal's API is gRPC, so this adapter loads the SDK instead of calling an HTTP API itself.
+The adapter needs `modal` 0.11.1 or a later 0.11 or 0.12 release (`>=0.11.1 <0.13.0`). Every release of the adapter accepts the `^0.11.1` above; [pause and resume](#pause-and-resume) need `modal@^0.12.1`. Create a token in the Modal dashboard and set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`, or run `modal setup` to write `~/.modal.toml`. Modal's API is gRPC, so this adapter loads the SDK instead of calling an HTTP API itself.
 
 ## Quickstart
 
@@ -65,14 +65,14 @@ console.log(result.stdout);
 | Files                          | Yes     | Modal's filesystem API                                          |
 | Background processes           | Yes     |                                                                 |
 | Preview URLs                   | Yes     | Public `https://` tunnels; declare ports at creation            |
-| Pause and resume               | No      | Modal sandboxes can't stop and run again                        |
+| Pause and resume               | Opt-in  | Persistent Sandboxes only; files survive, processes don't       |
 | Snapshots                      | Partial | File system only, as an image; with `expiresInMs`               |
 | Snapshot deletion              | Yes     | `deleteSnapshot()`                                              |
 | Templates                      | Yes     | `buildTemplate()` and `deleteTemplate()` on Modal images        |
-| Machine size                   | Partial | Presets or exact CPU and memory; no disk setting                |
+| Machine size                   | Partial | Presets or exact CPU and memory, reserved or bursting; no disk  |
 | Network policy                 | Yes     | `"none"`, or an allow list of domains, wildcards, IPs and CIDRs |
-| Hard lifetime (`timeoutMs`)    | Yes     | Whole seconds, up to 24 hours                                   |
-| Idle timeout (`idleTimeoutMs`) | Yes     | Whole seconds                                                   |
+| Hard lifetime (`timeoutMs`)    | Yes     | Whole seconds, up to 24 hours; not on Persistent Sandboxes      |
+| Idle timeout (`idleTimeoutMs`) | Yes     | Whole seconds; not on Persistent Sandboxes                      |
 | Keys                           | Exact   | Sandbox name is a hash of the key                               |
 | Terminal                       | No      |                                                                 |
 
@@ -132,6 +132,34 @@ await using fromTemplate = await createSandbox(provider, { from: template.id });
 
 `buildTemplate()` turns `run` steps into Dockerfile `RUN` layers on `image` (default: the factory's `image`) and waits for Modal to build them. `env` applies to the build steps only. Modal caches built layers, so building the same steps again takes seconds. A template has no size; pass `size` to `createSandbox` instead, or `buildTemplate()` fails with `unsupported`. `timeoutMs` and `signal` stop the wait, though Modal may finish the image anyway, and Modal's JavaScript SDK reports no build logs, so `onLog` is never called. Delete a built template with `deleteTemplate(provider, template.id)` (resolves `false` when already gone).
 
+## Pause and resume
+
+`modal({ persistent: true })` creates Modal's [Persistent Sandboxes](https://modal.com/docs/guide/sandbox), an early preview, which adds `box.pause()` and `box.resume()`. A pause saves the file system and stops the sandbox, which keeps its ID. Files survive it; running processes don't, so restart them by name after a resume. A command sent to a paused sandbox resumes it, and Modal reports a paused sandbox as running, so `listSandboxes()` and `connectSandbox()` show it running.
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { modal } from "@opencoredev/sandbox-sdk/modal";
+
+const provider = modal({ persistent: true });
+const box = await createSandbox(provider, { size: "large" });
+
+try {
+  await box.files.write("/workspace/notes.txt", "kept");
+  await box.pause();
+  await box.resume();
+  console.log(await box.files.read("/workspace/notes.txt"));
+} finally {
+  // A Persistent Sandbox has no lifetime: it runs until destroyed.
+  await box.destroy();
+}
+```
+
+Persistent Sandboxes need `modal` 0.12.1 or later (`npm install "modal@^0.12.1"`). With an older one, a create fails with `unsupported` before anything is created. They take no `timeoutMs` or `idleTimeoutMs`: Modal manages their sessions, and they run until you destroy them, so destroy each one you create. The factory's `timeoutMs` with `persistent` fails with `invalid_argument`, and a create's with `unsupported`.
+
+The adapter sets a Persistent Sandbox's command. Modal runs it at the start of every session (a resume, a command that wakes the sandbox, or a restore from a snapshot), and it marks the previous session's background processes as ended before anything else runs, so `processes()` never reports them running and their names are free again. `resume()` and a restore return once it has. An image whose `ENTRYPOINT` does not run the command it is given can't be used with `persistent`.
+
+Their tags can't change after creation, so `destroy()` adds no `sandbox-sdk-destroying` tag, and Modal reports no state for them while they stop. A keyed `createSandbox()` in another process can therefore attach to one in the moment its `destroy()` is stopping it. An unkeyed one gets a generated name (`sdk-new-…`), so a create whose response is lost finds the sandbox Modal made instead of leaving it running.
+
 ## Size, network, region, and lifetime
 
 | Preset   | Modal `cpu` | Memory   |
@@ -152,7 +180,7 @@ await using box = await createSandbox(modal({ region: "us-east" }), {
 });
 ```
 
-A `size` sets both Modal's request and its limit, so the sandbox gets exactly that CPU and memory and cannot burst. `cpu` is Modal's CPU count, from 0.125 up, and may be fractional. Modal has no disk setting, so `diskGb` fails with `unsupported`.
+A `size` sets both Modal's request and its limit, so the sandbox gets exactly that CPU and memory and cannot burst. With `modal({ burst: true })`, a `size` sets only the limit and the request stays Modal's minimum of 0.125 CPU and 128 MiB, so Modal bills what the sandbox uses above that instead of the whole size. The guest still shows the size (`nproc` 4 and 8 GiB of memory for `"large"`), but only the request is reserved, so a busy host can give the sandbox less. Pass `burst` or `resources`, not both. `cpu` is Modal's CPU count, from 0.125 up, and may be fractional. Modal has no disk setting, so `diskGb` fails with `unsupported`.
 
 What a Modal `cpu` is depends on whose words you use. Modal's docs call one `cpu` a physical core, billed as "2 vCPU equivalent". Inside the sandbox, `cpu: N` shows N processors and runs N threads at full speed, not 2N. On November 9, 2026 we ran a fixed CPU job (SHA-256 over an in-memory buffer, 1, 2, 4 and 8 copies at once, three repeats each) on Modal and on an E2B 4 vCPU / 8 GiB sandbox:
 
@@ -168,7 +196,7 @@ Without `size`, Modal's default applies: a request of 0.125 CPU and 128 MiB that
 
 `network: "none"` sends empty outbound allow lists, which block every outbound connection, hostnames and raw IPs alike. An allow list sends domains (with `*.` wildcards) and IPv4 or IPv6 addresses and CIDRs to the same lists. Previews are inbound, so neither blocks them. The adapter doesn't use Modal's `blockNetwork`, which also cuts the tunnels previews go through.
 
-`region` pins sandboxes to Modal regions, such as `"us-east"` (Virginia) or the broader `"us"`. It defaults to `MODAL_SANDBOX_REGION`, a comma-separated list. Without it Modal places each sandbox where it has capacity, anywhere in its fleet. Pinning costs more; see [Pricing](#pricing-and-billing).
+`region` pins sandboxes to Modal regions, such as `"us-east"` (Virginia) or the broader `"us"`. It defaults to `MODAL_SANDBOX_REGION`, a comma-separated list. Without it Modal places each sandbox where it has capacity, anywhere in its fleet. Pinning costs more, 1.75× for a narrow region such as `"us-east"` and 1.15× for `"us"`; see [Pricing](#pricing-and-billing).
 
 `timeoutMs` is the hard lifetime, rounded up to whole seconds and capped at 24 hours. Without it, Modal stops a sandbox after 5 minutes; set the factory's `timeoutMs` to change that default for every sandbox. `idleTimeoutMs` stops a sandbox with no running command, no stdin and no open tunnel connection for that long.
 
@@ -181,7 +209,7 @@ Modal bills sandboxes per second for CPU and memory, at three times its Function
 | CPU      | $0.00003942 per Modal `cpu` | $0.1419  |
 | Memory   | $0.00000667 per GiB         | $0.0240  |
 
-- Modal charges the higher of the request and actual use, with a minimum request of 0.125 CPU. A sized sandbox pays for its full size for its whole life.
+- Modal charges the higher of the request and actual use, with a minimum request of 0.125 CPU. A sized sandbox pays for its full size for its whole life, unless `burst` makes the size a limit.
 - `{ cpu: 4, memoryMb: 8192 }` costs about $0.76 an hour.
 - Pinning a region multiplies the price: 1.15× for a broad region such as `us`, 1.75× for a narrow one such as `us-east`.
 - Plans include monthly credits ($30 on Starter, $100 on Team).
@@ -202,6 +230,8 @@ To see what you were charged, use Modal's [billing reports](https://modal.com/do
 | `region`        | `string` or `string[]`, such as `"us-east"`           | Modal's choice          | `MODAL_SANDBOX_REGION` |
 | `runtime`       | `"gvisor"` or `"vm"`                                  | Modal's choice (gVisor) |                        |
 | `resources`     | `{ cpu?, cpuLimit?, memoryMiB?, memoryLimitMiB? }`    | Modal's default         |                        |
+| `burst`         | `boolean`: a `size` is the limit, not the request     | `false`                 |                        |
+| `persistent`    | `boolean`: Persistent Sandboxes, with pause           | `false`                 |                        |
 | `timeoutMs`     | `number`, at most 24 hours                            | Modal's 5 minutes       |                        |
 | `createApp`     | `({ labels }) => string \| undefined`                 | always `app`            |                        |
 | `destroyWaitMs` | `number`                                              | 60 seconds              |                        |
@@ -212,7 +242,7 @@ To see what you were charged, use Modal's [billing reports](https://modal.com/do
 
 ## Limitations
 
-- No pause and resume, and no terminal.
+- Pause and resume only on Persistent Sandboxes, which keep files, not processes, and take no lifetime. No terminal.
 - Snapshots keep files, not running processes.
 - Preview ports must be declared at creation.
 - At most seven labels, or six with a `key`, within 1024 bytes of tags in total.
