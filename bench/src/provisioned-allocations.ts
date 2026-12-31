@@ -98,6 +98,10 @@ const defaults: DefaultAllocations = {
   // Agent 37's default size, 2 vCPU / 4 GB, with that size's default 4 GB disk (instance-sizing,
   // 2026-11-28). Its GB are counted as GiB, as the adapter maps 4096 MiB to 4 GB.
   agent37: { cpu: 2, memoryGiB: 4, diskGiB: 4 },
+  // Quiet Robot's create defaults per CPU class (2026-12-08): 1 vCPU / 2 GiB, and
+  // 2 vCPU / 4 GiB on Performance. The disk is not sized or billed per GiB, so none is counted.
+  quietrobot: { cpu: 1, memoryGiB: 2 },
+  "quietrobot-performance": { cpu: 2, memoryGiB: 4 },
 };
 
 export function provisionedAllocation(provider: string, template: string | null) {

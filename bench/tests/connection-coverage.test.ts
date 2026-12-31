@@ -339,6 +339,7 @@ describe("no provider the bench builds skips the fingerprint check", () => {
       "INSTABOX_API_KEY",
       "MARITIME_API_KEY",
       "MSB_API_KEY",
+      "QR_API_KEY",
       "STYNE_API_KEY",
       "SUPERSERVE_API_KEY",
       "TENKI_API_KEY",

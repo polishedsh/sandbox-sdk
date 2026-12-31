@@ -74,7 +74,11 @@ function unlockCommand(lock: string): string {
 /** Block size for reading a log window: a byte-sized dd makes two system calls per byte while holding the writer's lock. */
 const logBlock = 4096;
 
-/** Print spec.json, a NUL, a `base start size status` header line, then a base64 log window.
+/** Ends spec.json in a log page. A control character JSON always escapes, and not a NUL: some APIs return
+ * output as text and replace each NUL. */
+export const logPageSeparator = "\u001e";
+
+/** Print spec.json, {@link logPageSeparator}, a `base start size status` header line, then a base64 log window.
  * The window starts on a block boundary at or before the requested start, which the header reports.
  * It takes the writer's lock, so rotation cannot pair a new base with an old log. */
 export function logPageScript(input: {
@@ -89,7 +93,7 @@ export function logPageScript(input: {
   return [
     `[ -f ${file.spec} ] || exit ${recordExit.missing}`,
     `cat ${file.spec} || exit 1`,
-    `printf '\\000'`,
+    `printf '\\036'`,
     ...lockLines(file.lock),
     `trap ${quote(unlockCommand(file.lock))} EXIT`,
     `b=$(cat ${file.base})`,
