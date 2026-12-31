@@ -179,6 +179,9 @@ const restoreNeedsSize: ReadonlySet<string> = new Set([
   "microsandbox",
   "microsandbox-shared",
   "buddy",
+  // A Quiet Robot snapshot keeps files; CPU and memory are the new sandbox's own.
+  "quietrobot",
+  "quietrobot-performance",
 ]);
 
 /**

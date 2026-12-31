@@ -27,6 +27,10 @@ import {
   type InstaboxConfig,
 } from "@opencoredev/sandbox-sdk/instabox";
 import {
+  resolveConfig as quietrobotConfig,
+  type QuietRobotConfig,
+} from "@opencoredev/sandbox-sdk/quietrobot";
+import {
   resolveConfig as superserveConfig,
   type SuperserveConfig,
 } from "@opencoredev/sandbox-sdk/superserve";
@@ -62,6 +66,7 @@ export interface Connections {
   maritime: MaritimeConfig;
   microsandbox: MicrosandboxConfig;
   modal: ModalConfig;
+  quietrobot: QuietRobotConfig;
   railway: RailwayConfig;
   styne: StyneConfig;
   superserve: SuperserveConfig;
@@ -359,6 +364,10 @@ function resolve(name: string, options: ConnectionOptions): Connection {
           environment: options.environment,
         },
       };
+    // One adapter serves every CPU class; the class is not part of where it connects.
+    case "quietrobot":
+    case "quietrobot-performance":
+      return { name: "quietrobot", config: quietrobotConfig(options) };
     case "railway":
       return {
         name,
@@ -418,6 +427,8 @@ function byName(connection: Connection): Partial<Connections> {
       return { microsandbox: connection.config };
     case "modal":
       return { modal: connection.config };
+    case "quietrobot":
+      return { quietrobot: connection.config };
     case "railway":
       return { railway: connection.config };
     case "styne":

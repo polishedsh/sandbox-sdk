@@ -60,7 +60,27 @@ export interface PriceTable {
   readonly [provider: string]: Price;
 }
 
+/** Quiet Robot's list rates per CPU class, USD per vCPU-hour and GiB-hour. */
+function quietrobotPrice(cpuHour: number, gbHour: number, note: string): Price {
+  return {
+    ...base,
+    cpuSecond: cpuHour / 3600,
+    memoryGiBSecond: gbHour / 3600,
+    diskGiBSecond: 0,
+    incrementSeconds: 0.001,
+    retrieved: "2026-12-31",
+    source: "https://www.quietrobot.ai/pricing",
+    notes: `${note} Billed per millisecond of running time with no minimum; paused time is free. Saved files and snapshots are billed per GB-month outside this estimate. The API reports each sandbox's own spend (spend.spentUsd).`,
+  };
+}
+
 export const pricing: PriceTable = {
+  quietrobot: quietrobotPrice(0.025, 0.01, "Standard: shared vCPUs; published price."),
+  "quietrobot-performance": quietrobotPrice(
+    0.05,
+    0.0145,
+    "Performance: dedicated vCPUs; published price.",
+  ),
   instabox: {
     ...base,
     cpuSecond: 0.004 / 3600,
@@ -407,6 +427,9 @@ export const defaultCompute: ComputeTable = {
   boxd: { cpu: 2, memoryGiB: 8 },
   freestyle: { cpu: 4, memoryGiB: 8 },
   superserve: { cpu: 1, memoryGiB: 1 },
+  // Quiet Robot's base template without a size: 1 vCPU / 2 GiB, Performance 2 vCPU / 4 GiB.
+  quietrobot: { cpu: 1, memoryGiB: 2 },
+  "quietrobot-performance": { cpu: 2, memoryGiB: 4 },
   vercel: { cpu: 2, memoryGiB: 4 },
   baseten: { cpu: 2, memoryGiB: 4 },
   instabox: { cpu: 4, memoryGiB: 8 },

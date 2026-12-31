@@ -131,9 +131,60 @@ const docs = {
   modalRegions: "https://modal.com/docs/guide/region-selection",
   modalBilling: "https://modal.com/docs/guide/billing (workspace billing report, per App)",
   vercel: "https://vercel.com/docs/sandbox/pricing",
+  quietrobot: "https://www.quietrobot.ai/pricing (read 2026-12-31)",
+  quietrobotUsage: "Quiet Robot's metering, as the provider states it (2026-12-08)",
   vercelSdk:
     "@vercel/sandbox Sandbox.get (totalActiveCpuDurationMs, totalDurationMs, memory, totalIngressBytes, totalEgressBytes)",
 } as const;
+
+/**
+ * Quiet Robot's rule for one CPU class. Every class bills the same way at its own rates.
+ */
+function quietrobotRule(provider: "quietrobot" | "quietrobot-performance"): BillingRule {
+  return {
+    provider,
+    product: null,
+    pricingKey: provider,
+    tariff: known(
+      { kind: "per-unit", charges: "allocation" },
+      `${docs.quietrobot} (vCPUs and GB of the sandbox's size, per hour)`,
+    ),
+    billingStarts: known(
+      "sandbox-created",
+      `${docs.quietrobotUsage} (from startedAt, set when the sandbox first reads running)`,
+    ),
+    billingStops: known(
+      "delete-request",
+      `${docs.quietrobotUsage} (to endedAt, set when the destroy is handled, before the VM is deleted)`,
+    ),
+    incrementSeconds: known(
+      0.001,
+      `${docs.quietrobotUsage} (milliseconds of running time, unrounded)`,
+    ),
+    minimumSeconds: known(0, `${docs.quietrobotUsage} (no minimum)`),
+    perStartFeeUSD: unknown("No creation fee in the metering; absence is not a published promise"),
+    keepsCharging: known(
+      ["disk", "snapshots"],
+      `${docs.quietrobot} (paused time is not billed; a saved sandbox's files and snapshots bill per GB-month)`,
+    ),
+    countsFileCacheAsMemory: allocationCache,
+    storage: known(
+      "excluded",
+      `${docs.quietrobot} (stored files bill per GB-month, outside the running-time charge)`,
+    ),
+    settledChargeSource: known(
+      "Per-sandbox running hours and price (usage().bySandbox), and each sandbox's spend.spentUsd",
+      docs.quietrobotUsage,
+    ),
+    reportedKind: "metered",
+    attribution: "per-sandbox",
+    settlementMs: null,
+    confirmation: unconfirmed,
+    notes: [
+      "Submitted by Quiet Robot: increments and billing start and stop are the provider's own statement.",
+    ],
+  };
+}
 
 /**
  * Microsandbox Cloud's rule for one compute tier. Both tiers bill the same way at their own rates, and
@@ -494,6 +545,8 @@ export const billingRules: readonly BillingRule[] = [
   },
   microsandboxRule("microsandbox", "Standard (dedicated CPU)"),
   microsandboxRule("microsandbox-shared", "Shared (shared CPU, dedicated memory and disk)"),
+  quietrobotRule("quietrobot"),
+  quietrobotRule("quietrobot-performance"),
   {
     provider: "agent37",
     product: null,

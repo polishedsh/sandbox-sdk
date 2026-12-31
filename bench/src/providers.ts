@@ -8,6 +8,8 @@ import { bindConnection } from "./connections.js";
 const templateKeys = new Map([
   ["e2b", "template"],
   ["superserve", "template"],
+  ["quietrobot", "template"],
+  ["quietrobot-performance", "template"],
   ["instabox", "template"],
   ["maritime", "template"],
   ["styne", "template"],
@@ -74,6 +76,8 @@ export type LoadedProvider = ReadyProvider | SkippedProvider;
 
 const credentials = new Map([
   ["superserve", ["SUPERSERVE_API_KEY"]],
+  ["quietrobot", ["QR_API_KEY"]],
+  ["quietrobot-performance", ["QR_API_KEY"]],
   ["instabox", ["INSTABOX_API_KEY"]],
   ["maritime", ["MARITIME_API_KEY"]],
   ["styne", ["STYNE_API_KEY"]],
@@ -100,7 +104,7 @@ const credentials = new Map([
  * Where a bench provider name's adapter lives: the SDK subpath, its factory export, and factory
  * options pinned for that name, which no configuration overrides. Microsandbox's two compute tiers
  * are separate bench providers on one adapter, each pinned to its tier, so a run, its pricing and its
- * sweeps never mix them.
+ * sweeps never mix them. Quiet Robot's CPU classes are too: `quietrobot` is Standard.
  */
 export interface AdapterSpec {
   subpath: string;
@@ -108,7 +112,7 @@ export interface AdapterSpec {
   pinned: Readonly<Record<string, string>>;
 }
 
-const adapterSpecs: ReadonlyMap<string, AdapterSpec> = new Map([
+const adapterSpecs: ReadonlyMap<string, AdapterSpec> = new Map<string, AdapterSpec>([
   [
     "microsandbox",
     { subpath: "microsandbox", factory: "microsandbox", pinned: { computeType: "standard" } },
@@ -116,6 +120,14 @@ const adapterSpecs: ReadonlyMap<string, AdapterSpec> = new Map([
   [
     "microsandbox-shared",
     { subpath: "microsandbox", factory: "microsandbox", pinned: { computeType: "shared" } },
+  ],
+  [
+    "quietrobot",
+    { subpath: "quietrobot", factory: "quietrobot", pinned: { cpuClass: "standard" } },
+  ],
+  [
+    "quietrobot-performance",
+    { subpath: "quietrobot", factory: "quietrobot", pinned: { cpuClass: "performance" } },
   ],
 ]);
 
@@ -129,6 +141,26 @@ export function microsandboxTier(name: string): "standard" | "shared" | undefine
   const tier = adapterSpecs.get(name)?.pinned.computeType;
 
   return tier === "standard" || tier === "shared" ? tier : undefined;
+}
+
+/** The Quiet Robot CPU class a bench provider name is pinned to, or undefined for other providers. */
+export function quietrobotClass(name: string): string | undefined {
+  return adapterSpecs.get(name)?.pinned.cpuClass;
+}
+
+/**
+ * Why QR_CPU_CLASS conflicts with a Quiet Robot bench name, or undefined. The adapter would read the
+ * variable, but the name pins the class (and the run's pricing), so a different value is refused
+ * rather than silently measuring another class than the one asked for.
+ */
+export function quietrobotClassConflict(name: string, env: NodeJS.ProcessEnv): string | undefined {
+  const pinned = quietrobotClass(name);
+  const asked = env.QR_CPU_CLASS?.trim().toLowerCase();
+
+  if (pinned === undefined || !asked || asked === pinned) return undefined;
+  const named = [...adapterSpecs].find(([, spec]) => spec.pinned.cpuClass === asked)?.[0];
+
+  return `QR_CPU_CLASS=${asked} conflicts with ${name}, which runs ${pinned}: ${named ? `use --providers ${named}` : "unset QR_CPU_CLASS"}`;
 }
 
 /**
@@ -299,8 +331,11 @@ export async function loadProvider(
       factory?: FactoryOptions;
     },
 ): Promise<LoadedProvider> {
-  // Before anything else: a conflicting region configuration refuses the run.
+  // Before anything else: a conflicting region or CPU class configuration refuses the run.
   const region = providerRegion(name, env);
+  const classConflict = quietrobotClassConflict(name, env);
+
+  if (classConflict) throw new Error(classConflict);
 
   if (!providerNames.includes(name))
     return {

@@ -87,6 +87,20 @@ async function withModal<T>(
   }
 }
 
+/** The three Quiet Robot bench entries share one adapter and one snapshot API. */
+const isQuietRobot = (name: string) => name.startsWith("quietrobot");
+
+/** A request to Quiet Robot's API on the adapter's bound connection. A redirect would carry the key elsewhere. */
+function quietRobotFetch(provider: Provider, path: string, init: RequestInit = {}) {
+  const { apiKey, baseUrl } = connectionOf(provider, "quietrobot");
+
+  return fetch(`${baseUrl}/api/v1${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${apiKey}` },
+    redirect: "error",
+  });
+}
+
 /** `@superserve/sdk` 0.11's transport: 3 attempts, 30 s each including the body, these statuses retried. */
 const superserveAttempts = 3;
 const superserveAttemptMs = 30_000;
@@ -1038,6 +1052,21 @@ export async function snapshotCleaner(
     };
   }
 
+  if (isQuietRobot(name)) {
+    // A fresh request: cleanup can run after the source sandbox is gone.
+    return async (id, signal) => {
+      const response = await quietRobotFetch(provider, `/snapshots/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        signal,
+      });
+
+      await response.body?.cancel().catch(() => {});
+
+      if (!response.ok && response.status !== 404)
+        throw httpError("Quiet Robot snapshot delete failed", response.status);
+    };
+  }
+
   if (name === "superserve") {
     return async (id, signal) => {
       const response = await superserveFetch(provider, `/snapshots/${encodeURIComponent(id)}`, {
@@ -1535,6 +1564,31 @@ export async function snapshotsFromSource(
       ids,
     );
 
+  if (isQuietRobot(name)) {
+    const response = await quietRobotFetch(provider, "/snapshots", { signal });
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw httpError("Snapshot listing unavailable", response.status);
+    }
+
+    const { snapshots } = z
+      .object({
+        snapshots: z.array(
+          z.object({
+            id: z.string(),
+            name: z.string().nullish(),
+            sourceSandboxId: z.string().nullish(),
+          }),
+        ),
+      })
+      .parse(await response.json());
+
+    return snapshots
+      .filter((s) => s.sourceSandboxId === sourceSandboxId)
+      .map(({ id, name }): { id: string; name?: string } => (name ? { id, name } : { id }));
+  }
+
   if (name !== "superserve") return snapshotsFromDaytonaSandbox(provider, sourceSandboxId);
 
   const response = await superserveFetch(
@@ -1714,6 +1768,30 @@ export async function inspectSnapshot(
     if (recorded === undefined) throw new Error("Snapshot source metadata unavailable");
 
     return { exists: true, sourceId: recorded };
+  }
+
+  if (isQuietRobot(name)) {
+    const response = await quietRobotFetch(provider, `/snapshots/${encodeURIComponent(id)}`, {
+      signal,
+    });
+
+    if (response.status === 404) {
+      await response.body?.cancel();
+
+      return { exists: false };
+    }
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw httpError("Snapshot metadata unavailable", response.status);
+    }
+
+    const { sourceSandboxId } = snapshotInfo.parse(await response.json());
+
+    // Unreadable or cleared source fields cannot authorize deletion.
+    if (!sourceSandboxId) throw new Error("Snapshot source metadata unavailable");
+
+    return { exists: true, sourceId: sourceSandboxId };
   }
 
   try {

@@ -1018,6 +1018,30 @@ export async function lookupSandbox(
           return nativeInfo.parse(await response.json());
         }
 
+        case "quietrobot": {
+          // GET only: it never wakes a paused sandbox. Every CPU class shares one adapter and
+          // endpoint; a sandbox's class does not decide whether it is still billed.
+          const { apiKey, baseUrl } = connectionOf(provider, "quietrobot");
+
+          // A redirect would carry the key to another origin and answer for another resource.
+          const response = await fetch(`${baseUrl}/api/v1/sandboxes/${encodeURIComponent(id)}`, {
+            headers: { Authorization: `Bearer ${apiKey}` },
+            redirect: "error",
+            signal,
+          });
+
+          if (!response.ok)
+            throw Object.assign(new Error("Native lookup failed"), { status: response.status });
+
+          const sandbox = nativeInfo.parse(await response.json());
+
+          // An ended sandbox stays readable: `stopped` when destroyed, `error` when it failed.
+          // `paused` and `archived` are saved sandboxes, still held.
+          return sandbox.status === "stopped" || sandbox.status === "error"
+            ? { ...sandbox, status: "ended" }
+            : sandbox;
+        }
+
         case "modal": {
           const { ModalClient } = await nativeModules.load("modal");
           const { ClientError, Status } = await nativeModules.load("nice-grpc");

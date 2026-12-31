@@ -4,8 +4,9 @@
 # commit for every suite, window and track. Load credentials privately before invoking this script.
 set -euo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# The SDK's root is two levels up, which need not be git's top level (it can sit in a subfolder).
 # The fallback also supports the orchestration copy in /tmp/swarm when called from this repo.
-repo_root=$(git -C "$script_dir" rev-parse --show-toplevel 2>/dev/null || git rev-parse --show-toplevel)
+repo_root=$(cd -- "$script_dir/../.." && git rev-parse --is-inside-work-tree >/dev/null 2>&1 && pwd -P || git rev-parse --show-toplevel)
 cd -- "$repo_root"
 results_root="$repo_root/bench/results"
 export DAYTONA_TARGET=us

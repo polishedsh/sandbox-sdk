@@ -11,6 +11,7 @@ import { quote } from "./shared/shell.js";
 import {
   detachedLaunchScript,
   logPageScript,
+  logPageSeparator,
   maxLeftMarkerBytes,
   maxSecretLineBytes,
   recordExit,
@@ -422,7 +423,7 @@ export function makeProcesses(
           onChunk(chunk) {
             if (chunk.stream === "stdout") {
               wire += chunk.text;
-              const separator = wire.indexOf("\0");
+              const separator = wire.indexOf(logPageSeparator);
 
               if (separator >= 0 && Buffer.byteLength(wire.slice(separator + 1)) > 262_144)
                 invalid("Oversized log page");
@@ -440,7 +441,7 @@ export function makeProcesses(
           throw new SandboxError("Log range read failed. Retry the log request.", {
             code: "provider",
           });
-        const separator = wire.indexOf("\0");
+        const separator = wire.indexOf(logPageSeparator);
 
         if (separator < 0) invalid("Invalid process record");
         // Validated only: a page from a corrupt record must fail like info() does.

@@ -25,6 +25,8 @@ export const cloudProviders = [
   "microsandbox",
   "microsandbox-shared",
   "styne",
+  "quietrobot",
+  "quietrobot-performance",
 ];
 
 export const mainTests = [

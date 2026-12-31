@@ -146,6 +146,10 @@
       "types": "./dist/providers/superserve/index.d.ts",
       "default": "./dist/providers/superserve/index.js"
     },
+    "./quietrobot": {
+      "types": "./dist/providers/quietrobot/index.d.ts",
+      "default": "./dist/providers/quietrobot/index.js"
+    },
     "./instabox": {
       "types": "./dist/providers/instabox/index.d.ts",
       "default": "./dist/providers/instabox/index.js"
