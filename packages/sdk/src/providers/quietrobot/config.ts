@@ -2,6 +2,7 @@
  * Where a Quiet Robot adapter connects, as whom, and which CPU class it asks for. The control plane is
  * `${baseUrl}/api/v1`, authenticated with `Authorization: Bearer <key>`.
  */
+import { isPrivateHost } from "../../http.js";
 import { failure } from "./errors.js";
 
 /** The CPU classes the adapter asks for: Standard has shared vCPUs, Performance dedicated ones. */
@@ -41,7 +42,18 @@ export function resolveConfig(
 
   const baseUrl = (options.baseUrl ?? env.QR_BASE_URL)?.trim() || defaultBaseUrl;
 
+  // Checked here too, not only in the HTTP client: callers send this key with their own requests.
+  if (!keepsKeyPrivate(baseUrl))
+    throw failure("The Quiet Robot base URL must be an https URL", "invalid_argument");
+
   return { apiKey, baseUrl: baseUrl.replace(/\/+$/, "") };
+}
+
+function keepsKeyPrivate(baseUrl: string) {
+  if (!URL.canParse(baseUrl)) return false;
+  const { protocol, hostname } = new URL(baseUrl);
+
+  return protocol === "https:" || (protocol === "http:" && isPrivateHost(hostname));
 }
 
 /** The class sandboxes are asked for: the option, then QR_CPU_CLASS, then Standard. */

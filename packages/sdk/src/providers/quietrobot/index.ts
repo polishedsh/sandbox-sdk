@@ -16,6 +16,7 @@ import { resolveConfig, resolveCpuClass, type CpuClass } from "./config.js";
 import { classMismatch, failure, provider as name } from "./errors.js";
 import {
   createBody,
+  createdId,
   execBody,
   execMode,
   parseExecution,
@@ -363,6 +364,18 @@ export function quietrobot(options: QuietRobotOptions = {}): QuietRobotProvider 
     }
   }
 
+  /** Reads a create answer. One that cannot be read but names a sandbox is deleted, not left billing. */
+  async function parseCreated(raw: JsonValue | undefined) {
+    try {
+      return parseSandbox(raw);
+    } catch (error) {
+      const id = createdId(raw);
+
+      if (id) await destroy(id).catch(() => {});
+      throw error;
+    }
+  }
+
   async function list(labels: Record<string, string>): Promise<SandboxInfo[]> {
     // The newest 500, the most one call returns; the API has no cursor or metadata filter.
     const sandboxes = parseSandboxList(
@@ -423,7 +436,7 @@ export function quietrobot(options: QuietRobotOptions = {}): QuietRobotProvider 
           throw error;
         }
 
-        const created = parseSandbox(raw);
+        const created = await parseCreated(raw);
 
         try {
           if (input.signal?.aborted) throw failure("Creation aborted", "aborted", created.id);

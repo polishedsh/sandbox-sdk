@@ -103,6 +103,13 @@ export interface NativeSandbox {
 const field = (raw: JsonValue | undefined, key: string): JsonValue | undefined =>
   isJsonObject(raw) ? raw[key] : undefined;
 
+/** The sandbox ID in an answer, if it names one, even when the rest of the answer cannot be read. */
+export function createdId(raw: JsonValue | undefined) {
+  const id = field(raw, "id");
+
+  return isString(id) && id ? id : undefined;
+}
+
 /** Reads a sandbox object, as every lifecycle call returns it. */
 export function parseSandbox(raw: JsonValue | undefined, sandboxId?: string): NativeSandbox {
   const id = field(raw, "id"),

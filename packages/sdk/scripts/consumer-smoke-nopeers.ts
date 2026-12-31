@@ -38,6 +38,7 @@ const noPeerProviders: string[] = [
   "e2b",
   "freestyle",
   "maritime",
+  "quietrobot",
   "sandboxer",
   "styne",
   "superserve",

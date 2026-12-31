@@ -72,6 +72,15 @@ async function rejection(promise: Promise<unknown>): Promise<SandboxError> {
 }
 
 describe("quietrobot configuration", () => {
+  test("refuses a base URL that would send the key unencrypted", () => {
+    const env = { QR_API_KEY: "qr_k", QR_BASE_URL: "http://api.quietrobot.ai" };
+
+    expect(() => resolveConfig({}, env)).toThrow(/https/);
+    expect(resolveConfig({ baseUrl: "http://127.0.0.1:3000" }, env).baseUrl).toBe(
+      "http://127.0.0.1:3000",
+    );
+  });
+
   test("asks for Standard unless the option or QR_CPU_CLASS names another class", () => {
     expect(resolveCpuClass({}, {})).toBe("standard");
     expect(resolveCpuClass({}, { QR_CPU_CLASS: "Performance" })).toBe("performance");
@@ -113,6 +122,15 @@ describe("quietrobot configuration", () => {
 });
 
 describe("quietrobot create", () => {
+  test("deletes a sandbox whose create answer it cannot read", async () => {
+    server.on("POST /api/v1/sandboxes", { json: { id: "sbx_1" } });
+    server.on("DELETE /api/v1/sandboxes/sbx_1", { status: 204 });
+
+    await rejection(provider().create({ labels: {} }));
+
+    expect(server.calls("DELETE /api/v1/sandboxes/sbx_1")).toHaveLength(1);
+  });
+
   test("asks for the class, size and template, keeps labels in metadata and makes /workspace", async () => {
     server.on("POST /api/v1/sandboxes", {
       status: 201,

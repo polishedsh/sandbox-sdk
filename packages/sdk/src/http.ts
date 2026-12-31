@@ -266,7 +266,7 @@ export interface Deadline {
 /** A deadline `timeoutMs` from now that also follows `parent`. */
 /** Hosts where plain HTTP cannot expose credentials on the internet: loopback, and the reserved
  * names of RFC 2606 and 6761 (`.test`, `.invalid`, `.example`, `.localhost`), which never resolve publicly. */
-function isPrivateHost(hostname: string): boolean {
+export function isPrivateHost(hostname: string): boolean {
   return (
     ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ||
     /\.(test|invalid|example|localhost)$/.test(hostname)
