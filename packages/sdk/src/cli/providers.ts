@@ -127,6 +127,15 @@ export const CLI_PROVIDERS: readonly CliProviderSpec[] = [
     load: async () => (await import("../providers/local/index.js")).local(),
   },
   {
+    name: "runbox",
+    label: "Runbox",
+    subpath: "@opencoredev/sandbox-sdk/runbox",
+    credentialGroups: [["RUNBOX_TOKEN"]],
+    optionalEnv: ["RUNBOX_URL", "RUNBOX_GROUP"],
+    inProcess: true,
+    load: async () => (await import("../providers/runbox/index.js")).runbox(),
+  },
+  {
     name: "agentos",
     label: "Local (agentOS)",
     subpath: "@opencoredev/sandbox-sdk/agentos",

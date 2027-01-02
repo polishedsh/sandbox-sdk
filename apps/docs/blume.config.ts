@@ -108,6 +108,7 @@ export default defineConfig({
           collapsed: false,
           items: [
             { label: "Compare providers", root: "/providers", icon: "table-2" },
+            { label: "Runbox", root: "/providers/runbox", icon: "hard-drive" },
             { label: "Local (Docker)", root: "/providers/local", icon: "/integrations/docker.svg" },
             {
               label: "Local (agentOS)",

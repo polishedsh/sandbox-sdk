@@ -82,6 +82,10 @@
       "types": "./dist/providers/local/index.d.ts",
       "default": "./dist/providers/local/index.js"
     },
+    "./runbox": {
+      "types": "./dist/providers/runbox/index.d.ts",
+      "default": "./dist/providers/runbox/index.js"
+    },
     "./e2b": {
       "types": "./dist/providers/e2b/index.d.ts",
       "default": "./dist/providers/e2b/index.js"
