@@ -26,10 +26,12 @@ try {
 
 ## Workspace lifetime
 
-The factory accepts `baseUrl`, `token`, `group`, `namespace` (default `sandbox-sdk`) and a custom `fetch`. Each create allocates a random identity. The first service operation provisions its workspace. Reuse the same provider object to look up a key, list handles or reconnect. This registry is in memory. Destroy your sandboxes before exiting. If the host process crashes, clean up abandoned identities in Runbox Admin.
+The factory accepts `baseUrl`, `token`, `group`, `namespace` (default `sandbox-sdk`) and a custom `fetch`. Each create allocates a random identity. The first service operation provisions its workspace. Reuse the same provider object to look up a key, list handles or reconnect. This registry is in memory. Call `destroy()` in a `finally` block to release the workspace promptly.
+
+After a crash, a new provider instance cannot discover the previous handles. Runbox periodically [sweeps idle workspaces](https://github.com/xy200303/runbox/blob/v0.6.17/internal/daemon/module/transfer/service/service.go#L542-L581). Configure `retention_seconds` on the group to control how long abandoned workspaces remain. Without an override the service uses its global retention policy (`RUNBOX_RETENTION`, seven days by default). Runbox Admin can remove them sooner.
 
 ## Limits
 
 Use workspace-relative paths in shell commands. The SDK maps `/workspace` to the workspace root for file operations and working directories. Shell scripts run unchanged, so `pwd` reports the actual per-user directory. Buffered execution combines stdout and stderr. Streaming preserves any channel labels sent by the server. The adapter rejects truncated command output. Environment variables follow Runbox's per-command restrictions.
 
-This provider supports commands, streaming output and files. It ignores `ports` hints and rejects preview URL requests. It cannot provision images, override networking or resource limits, publish ports, start background processes or persist secrets. It does not support snapshots, pause, previews or automatic expiry.
+This provider supports commands, streaming output and files. It ignores `ports` hints and rejects preview URL requests. It cannot provision images, override networking or resource limits, publish ports, start background processes or persist secrets. It does not support snapshots, pause, previews or per-sandbox expiry.

@@ -86,13 +86,17 @@ describe("sandbox-sdk CLI", () => {
 
     const parsed = providersOutputSchema.parse(JSON.parse(all.getStdout()));
 
-    expect(parsed.providers.length).toBe(24);
+    expect(parsed.providers.length).toBe(25);
+    expect(parsed.providers.find((p) => p.name === "runbox")?.status).toBe("unconfigured");
     expect(parsed.providers.find((p) => p.name === "e2b")?.status).toBe("ready");
     expect(parsed.providers.find((p) => p.name === "daytona")?.status).toBe("unconfigured");
 
-    const onlyConfigured = makeIo({ env: { E2B_API_KEY: secret } });
+    const runner = "runbox_fixture_do_not_print";
+    const onlyConfigured = makeIo({ env: { E2B_API_KEY: secret, RUNBOX_TOKEN: runner } });
     expect(await runCli(["providers", "--configured", "--json"], onlyConfigured.io)).toBe(0);
+    expect(onlyConfigured.getStdout()).not.toContain(runner);
     const filtered = providersOutputSchema.parse(JSON.parse(onlyConfigured.getStdout()));
+    expect(filtered.providers.find((p) => p.name === "runbox")?.status).toBe("ready");
     expect(filtered.providers.some((p) => p.name === "e2b")).toBe(true);
     expect(filtered.providers.some((p) => p.name === "daytona")).toBe(false);
   });
