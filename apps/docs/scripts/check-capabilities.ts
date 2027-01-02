@@ -42,6 +42,7 @@ import { daytona } from "../../../packages/sdk/src/providers/daytona/index.ts";
 import { e2b } from "../../../packages/sdk/src/providers/e2b/index.ts";
 import { freestyle } from "../../../packages/sdk/src/providers/freestyle/index.ts";
 import { instabox } from "../../../packages/sdk/src/providers/instabox/index.ts";
+import { runbox } from "../../../packages/sdk/src/providers/runbox/index.ts";
 import { local } from "../../../packages/sdk/src/providers/local/index.ts";
 import { maritime } from "../../../packages/sdk/src/providers/maritime/index.ts";
 import { createMicrosandboxProvider } from "../../../packages/sdk/src/providers/microsandbox/provider.ts";
@@ -187,6 +188,7 @@ const subjects: readonly Subject[] = [
         execUrl: "https://offline.invalid",
       }),
   },
+  { column: "Runbox", build: () => runbox({ baseUrl: "https://runbox.example", token: "test" }) },
   { column: "Memory", build: () => memory() },
 ];
 

@@ -1,0 +1,35 @@
+---
+title: Runbox
+description: Run commands and transfer files in disposable workspaces on an existing Runbox server.
+---
+
+[Runbox](https://github.com/xy200303/runbox) runs each workspace as a separate Linux user. Choose a group with the tools, resource limits and network policy your task needs. The adapter calls the service over HTTP and needs no peer package.
+
+## Quickstart
+
+Install `@opencoredev/sandbox-sdk` and set `RUNBOX_TOKEN` to a group runner token on your server. Set `RUNBOX_URL` to the service's HTTPS origin. HTTP is allowed on loopback for development and defaults to `http://127.0.0.1:8099`. Set `RUNBOX_GROUP` if your group is not `default`.
+
+```ts
+import { createSandbox } from "@opencoredev/sandbox-sdk";
+import { runbox } from "@opencoredev/sandbox-sdk/runbox";
+
+const provider = runbox();
+const box = await createSandbox(provider);
+try {
+  await box.files.write("example.txt", "hello");
+  const result = await box.run("cat example.txt");
+  console.log(result.stdout);
+} finally {
+  await box.destroy();
+}
+```
+
+## Workspace lifetime
+
+The factory accepts `baseUrl`, `token`, `group`, `namespace` (default `sandbox-sdk`) and a custom `fetch`. Each create allocates a random identity. The first service operation provisions its workspace. Reuse the same provider object to look up a key, list handles or reconnect. This registry is in memory. Destroy your sandboxes before exiting. If the host process crashes, clean up abandoned identities in Runbox Admin.
+
+## Limits
+
+Use workspace-relative paths in shell commands. The SDK maps `/workspace` to the workspace root for file operations and working directories. Shell scripts run unchanged, so `pwd` reports the actual per-user directory. Buffered execution combines stdout and stderr. Streaming preserves any channel labels sent by the server. The adapter rejects truncated command output. Environment variables follow Runbox's per-command restrictions.
+
+This provider supports commands, streaming output and files. It ignores `ports` hints and rejects preview URL requests. It cannot provision images, override networking or resource limits, publish ports, start background processes or persist secrets. It does not support snapshots, pause, previews or automatic expiry.
